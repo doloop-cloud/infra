@@ -21,13 +21,12 @@ infra/
 ├── shared/                        ② ECR · ACR (+ 이미지 push 권한 할당)
 ├── core/
 │   ├── azure/                     ③ VNet · AKS Automatic · MySQL · Key Vault · Traffic Manager · DNS
+│   │   └── modules/               core/azure 가 쓰는 모듈
 │   └── aws/                       ③ VPC · EKS Auto Mode · RDS · NAT · Secrets Manager
+│       └── modules/               core/aws 가 쓰는 모듈
 ├── bootstrap-argocd/
 │   ├── azure/                     ④ AKS 에 Argo CD + root Application (site: korea)
 │   └── aws/                       ④ EKS 에 Argo CD + root Application (site: japan)
-├── modules/
-│   ├── azure/                     core/azure 가 쓰는 모듈
-│   └── aws/                       core/aws 가 쓰는 모듈
 ├── tools/fmt.sh                   전체 terraform fmt
 └── .tflint.hcl                    공용 TFLint 설정 (terraform · aws · azurerm)
 ```
@@ -57,8 +56,8 @@ apply 순서와 변경 감지(`.github/filters.yml`):
 |---|---|---|
 | global | `global/**` | — |
 | shared | `shared/**` | global |
-| core/azure | `core/azure/**`, `modules/azure/**` | shared |
-| core/aws | `core/aws/**`, `modules/aws/**` | shared |
+| core/azure | `core/azure/**` (모듈 `core/azure/modules` 포함) | shared |
+| core/aws | `core/aws/**` (모듈 `core/aws/modules` 포함) | shared |
 | bootstrap-argocd/azure | `bootstrap-argocd/azure/**` | core/azure (AKS 가 없으면 건너뜀) |
 | bootstrap-argocd/aws | `bootstrap-argocd/aws/**` | core/aws (EKS 가 없으면 건너뜀) |
 
