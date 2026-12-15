@@ -1,0 +1,64 @@
+name: infra plan
+
+# dev → main PR: 바뀐 스택만 plan 하고 결과를 PR 코멘트로 남긴다. 팀장은 이 plan 을 보고 승인한다
+# bootstrap 은 팀장이 로컬에서만 apply 하므로 대상이 아니다
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize]
+
+permissions:
+  id-token: write
+  contents: read
+  pull-requests: write
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+      any: ${{ steps.matrix.outputs.any }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Detect Changed Stacks
+        id: filter
+        uses: dorny/paths-filter@v4
+        with:
+          filters: .github/filters.yml
+
+      - name: Build Matrix
+        id: matrix
+        env:
+          CHANGES: ${{ steps.filter.outputs.changes }}
+        run: |
+          # 필터 이름 → 스택 경로 · 선행 클러스터
+          jq -nc --argjson c "$CHANGES" '
+            {
+              "global":       {stack: "global",                 cluster: ""},
+              "shared":       {stack: "shared",                 cluster: ""},
+              "core-azure":   {stack: "core/azure",             cluster: ""},
+              "core-aws":     {stack: "core/aws",               cluster: ""},
+              "argocd-azure": {stack: "bootstrap-argocd/azure", cluster: "aks"},
+              "argocd-aws":   {stack: "bootstrap-argocd/aws",   cluster: "eks"}
+            } as $map
+            | [ $c[] | select($map[.]) | $map[.] ]
+          ' > matrix.json
+          cat matrix.json
+          echo "matrix=$(cat matrix.json)" >> "$GITHUB_OUTPUT"
+          [ "$(jq length matrix.json)" -gt 0 ] && echo "any=true" >> "$GITHUB_OUTPUT" || echo "any=false" >> "$GITHUB_OUTPUT"
+
+  plan:
+    needs: changes
+    if: needs.changes.outputs.any == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.matrix) }}
+    uses: ./.github/workflows/_terraform.yml
+    with:
+      stack: ${{ matrix.stack }}
+      cluster: ${{ matrix.cluster }}
+      mode: plan
+    secrets: inherit

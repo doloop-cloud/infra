@@ -1,0 +1,23 @@
+### Terraform ###
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+plan.log
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraform.rc
+terraform.rc
+
+# bootstrap 은 로컬 state 를 쓴다. 코드는 올리고 state 는 올리지 않는다(위 *.tfstate 규칙)
+# 민감한 값은 tfvars 대신 Key Vault · Secrets Manager 에 둔다
+
+### OS / IDE ###
+.DS_Store
+.idea/
+.vscode/

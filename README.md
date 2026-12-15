@@ -1,1 +1,147 @@
 # infra
+
+Azure(한국, Active)와 AWS(도쿄, DR Pilot Light) 인프라를 만드는 Terraform 저장소다.
+`bootstrap` 만 팀장이 로컬에서 apply 하고, 나머지는 GitHub Actions 가 apply 한다(GitOps).
+
+## 1. 구조
+
+```text
+infra/
+├── .github/
+│   ├── CODEOWNERS                 main PR 승인자(팀장)
+│   ├── filters.yml                스택별 변경 감지 규칙
+│   └── workflows/
+│       ├── branch-guard.yml       main PR 은 dev 에서만
+│       ├── infra.check.yml        fmt · validate · tflint · trivy (자격 증명 없음)
+│       ├── infra.plan.yml         dev → main PR: 바뀐 스택 plan + PR 코멘트
+│       ├── infra.deploy.yml       main 병합: 바뀐 스택을 순서대로 apply
+│       └── _terraform.yml         스택 하나 plan/apply (재사용 워크플로)
+├── bootstrap/                     ⓪ 로컬 전용: state 버킷 · CI 가 쓸 OIDC 역할(apply)
+├── global/                        ① OIDC: plan 용 · 이미지 push 용 역할/관리 ID
+├── shared/                        ② ECR · ACR (+ 이미지 push 권한 할당)
+├── core/
+│   ├── azure/                     ③ VNet · AKS Automatic · MySQL · Key Vault · Traffic Manager · DNS
+│   └── aws/                       ③ VPC · EKS Auto Mode · RDS · NAT · Secrets Manager
+├── bootstrap-argocd/
+│   ├── azure/                     ④ AKS 에 Argo CD + root Application (site: korea)
+│   └── aws/                       ④ EKS 에 Argo CD + root Application (site: japan)
+├── modules/
+│   ├── azure/                     core/azure 가 쓰는 모듈
+│   └── aws/                       core/aws 가 쓰는 모듈
+├── tools/fmt.sh                   전체 terraform fmt
+└── .tflint.hcl                    공용 TFLint 설정 (terraform · aws · azurerm)
+```
+
+## 2. 브랜치 흐름
+
+```text
+feat/<작업>  ──push──▶  dev  ──PR──▶  main
+   │                    │            │
+   └ infra check        ├ infra check│
+                        └ (PR 열면)  ├ branch guard (dev 에서 온 PR 인지)
+                                     ├ infra check
+                                     ├ infra plan  → PR 에 스택별 plan 코멘트
+                                     └ 팀장 승인 → 병합 → infra deploy (apply)
+```
+
+| 이벤트 | 워크플로 | 자격 증명 | 하는 일 |
+|---|---|---|---|
+| `feat/**` · `dev` push, PR(→dev, →main) | infra check | 없음 | fmt · validate · tflint · trivy |
+| PR dev → main | infra plan | environment `plan` (읽기 전용) | 바뀐 스택만 plan, PR 코멘트 갱신 |
+| main push(병합) | infra deploy | environment `apply` (main 만) | 바뀐 스택을 의존 순서대로 plan → apply |
+| 수동 | infra deploy | environment `apply` | 고른 스택 하나 또는 전체 apply |
+
+apply 순서와 변경 감지(`.github/filters.yml`):
+
+| 스택 | 이 경로가 바뀌면 | 먼저 끝나야 하는 것 |
+|---|---|---|
+| global | `global/**` | — |
+| shared | `shared/**` | global |
+| core/azure | `core/azure/**`, `modules/azure/**` | shared |
+| core/aws | `core/aws/**`, `modules/aws/**` | shared |
+| bootstrap-argocd/azure | `bootstrap-argocd/azure/**` | core/azure (AKS 가 없으면 건너뜀) |
+| bootstrap-argocd/aws | `bootstrap-argocd/aws/**` | core/aws (EKS 가 없으면 건너뜀) |
+
+앞 단계가 바뀌지 않았으면 건너뛰고 다음 단계를 진행한다. 앞 단계가 실패하면 뒤 단계는 실행하지 않는다.
+
+## 3. state
+
+모든 스택이 S3 버킷 하나(`bootstrap` 이 생성)를 쓴다. 스택의 `backend "s3"` 블록에는 `key` 만 적고,
+`bucket` · `region` 은 CI 가 `-backend-config` 로 넘긴다(저장소 변수 `TFSTATE_BUCKET` · `TFSTATE_REGION`).
+
+```hcl
+terraform {
+  backend "s3" {
+    key          = "core/aws/terraform.tfstate"   # 스택 경로/terraform.tfstate
+    encrypt      = true
+    use_lockfile = true
+  }
+}
+```
+
+로컬에서 plan 할 때:
+
+```bash
+terraform init -backend-config="bucket=<TFSTATE_BUCKET>" -backend-config="region=ap-northeast-1"
+```
+
+| 스택 | key |
+|---|---|
+| bootstrap | (로컬 state 파일, Git 에 올리지 않음) |
+| global | `global/terraform.tfstate` |
+| shared | `shared/terraform.tfstate` |
+| core/azure · core/aws | `core/azure/terraform.tfstate` · `core/aws/terraform.tfstate` |
+| bootstrap-argocd/azure · aws | `bootstrap-argocd/azure/terraform.tfstate` · `bootstrap-argocd/aws/terraform.tfstate` |
+
+Azure 스택도 state 는 S3 에 둔다. 그래서 모든 CI job 이 AWS · Azure 양쪽에 로그인한다.
+
+## 4. CI 자격 증명 (OIDC)
+
+장기 키 없이 GitHub OIDC 토큰으로 로그인한다. 닭과 달걀 문제 때문에 **apply 용 자격 증명만 bootstrap(로컬)** 에서 만들고,
+나머지는 그 자격 증명으로 CI 가 global 에서 만든다.
+
+| 용도 | 만드는 곳 | AWS | Azure | GitHub environment |
+|---|---|---|---|---|
+| infra apply | **bootstrap** | IAM 역할 (Admin) | 관리 ID (구독 Owner) | infra `apply` |
+| infra plan | global | IAM 역할 (ReadOnly + state 버킷 읽기) | 관리 ID (구독 Reader) | infra `plan` |
+| 이미지 push | global (권한은 shared) | IAM 역할 (ECR push) | 관리 ID (ACR `AcrPush`) | app `release` |
+
+신뢰 조건(subject). 2026-07-15 이후 만든 저장소라 불변 형식을 쓴다. Azure federated credential 은 와일드카드가 안 되므로 정확히 적는다.
+
+| 용도 | subject |
+|---|---|
+| infra apply | `repo:doloop-cloud@363945043/infra@1497827117:environment:apply` |
+| infra plan | `repo:doloop-cloud@363945043/infra@1497827117:environment:plan` |
+| 이미지 push | `repo:doloop-cloud@363945043/app@1497820939:environment:release` |
+
+> environment `apply` 에 배포 브랜치를 `main` 으로 제한하면, main 이 아닌 곳에서는 apply 역할을 받을 수 없다.
+
+## 5. GitHub 설정
+
+### Variables (저장소)
+
+| 이름 | 예 |
+|---|---|
+| `AWS_REGION` | `ap-northeast-1` |
+| `TFSTATE_BUCKET` | bootstrap 이 만든 버킷 이름 |
+| `TFSTATE_REGION` | `ap-northeast-1` |
+| `AZURE_TENANT_ID` · `AZURE_SUBSCRIPTION_ID` | |
+| `EKS_CLUSTER_NAME` | core/aws 가 만드는 클러스터 이름 |
+| `AKS_CLUSTER_NAME` · `AKS_RESOURCE_GROUP` | core/azure 가 만드는 클러스터 · 리소스 그룹 |
+
+### Environments
+
+| environment | 배포 브랜치 | secrets |
+|---|---|---|
+| `plan` | 제한 없음 | `AWS_ROLE_ARN`(plan 역할), `AZURE_CLIENT_ID`(plan 관리 ID) |
+| `apply` | `main` 만 | `AWS_ROLE_ARN`(apply 역할), `AZURE_CLIENT_ID`(apply 관리 ID) |
+
+### Ruleset
+
+| 브랜치 | 규칙 |
+|---|---|
+| `main` | PR 필수 · 승인 1 · Code Owner 리뷰 필수 · 필수 체크(`branch guard / dev-only`, `infra check / quality-gate`) · force push · 삭제 금지 |
+| `dev` | force push · 삭제 금지 |
+
+> GitHub 에서는 자기 PR 을 승인할 수 없다. dev → main PR 은 팀원이 열고 팀장이 승인한다.
+> 팀장이 직접 연 PR 은 ruleset bypass(조직 관리자, PR 에서만)로 병합한다.
