@@ -1,7 +1,7 @@
 # infra
 
 Azure(한국, Active)와 AWS(도쿄, DR Pilot Light) 인프라를 만드는 Terraform 저장소다.
-`bootstrap` 만 팀장이 로컬에서 apply 하고, 나머지는 GitHub Actions 가 apply 한다(GitOps).
+`bootstrap` 만 팀장이 로컬에서 apply 하고(Git 에 올리지 않음), 나머지는 GitHub Actions 가 apply 한다(GitOps).
 
 ## 1. 구조
 
@@ -16,7 +16,7 @@ infra/
 │       ├── infra.plan.yml         dev → main PR: 바뀐 스택 plan + PR 코멘트
 │       ├── infra.deploy.yml       main 병합: 바뀐 스택을 순서대로 apply
 │       └── _terraform.yml         스택 하나 plan/apply (재사용 워크플로)
-├── bootstrap/                     ⓪ 로컬 전용: state 버킷 · CI 가 쓸 OIDC 역할(apply)
+├── bootstrap/                     ⓪ 팀장 로컬 전용, .gitignore: state 버킷 · CI 가 쓸 OIDC 역할(apply)
 ├── global/                        ① OIDC: plan 용 · 이미지 push 용 역할/관리 ID
 ├── shared/                        ② ECR · ACR (+ 이미지 push 권한 할당)
 ├── core/
@@ -87,7 +87,7 @@ terraform init -backend-config="bucket=<TFSTATE_BUCKET>" -backend-config="region
 
 | 스택 | key |
 |---|---|
-| bootstrap | (로컬 state 파일, Git 에 올리지 않음) |
+| bootstrap | (팀장 로컬 state 파일. 코드 · state 모두 Git 에 올리지 않음) |
 | global | `global/terraform.tfstate` |
 | shared | `shared/terraform.tfstate` |
 | core/azure · core/aws | `core/azure/terraform.tfstate` · `core/aws/terraform.tfstate` |

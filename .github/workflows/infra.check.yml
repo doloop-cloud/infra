@@ -2,7 +2,7 @@ name: infra check
 
 # 클라우드 자격 증명 없이 하는 정적 검사. feat/* · dev 에 push 할 때와 PR 마다 돈다
 #   fmt → validate(backend 없이) → tflint → trivy(보안 설정 검사, 경고만)
-# bootstrap 도 검사한다(적용만 로컬에서 한다)
+# bootstrap 은 Git 에 없다(팀장 로컬 전용, .gitignore)
 on:
   push:
     branches: [dev, "feat/**"]
@@ -36,7 +36,7 @@ jobs:
       - name: Validate
         run: |
           status=0
-          for dir in bootstrap global shared core/azure core/aws bootstrap-argocd/azure bootstrap-argocd/aws; do
+          for dir in global shared core/azure core/aws bootstrap-argocd/azure bootstrap-argocd/aws; do
             compgen -G "$dir/*.tf" > /dev/null || { echo "skip $dir (.tf 없음)"; continue; }
             echo "::group::validate $dir"
             (cd "$dir" && terraform init -backend=false -input=false > /dev/null && terraform validate -no-color) || status=1
