@@ -92,7 +92,8 @@ terraform init -backend-config="bucket=<TFSTATE_BUCKET>" -backend-config="region
 | core/azure · core/aws | `core/azure/terraform.tfstate` · `core/aws/terraform.tfstate` |
 | bootstrap-argocd/azure · aws | `bootstrap-argocd/azure/terraform.tfstate` · `bootstrap-argocd/aws/terraform.tfstate` |
 
-Azure 스택도 state 는 S3 에 둔다. 그래서 모든 CI job 이 AWS · Azure 양쪽에 로그인한다.
+Azure 스택도 state 는 S3 에 둔다. 그래서 모든 CI job 이 AWS 에 로그인하고, Azure 에는 azurerm provider 를 쓰는 스택(모듈 포함)만 로그인한다.
+`core/aws` · `bootstrap-argocd/aws` 같은 AWS 전용 스택은 Azure 장애나 권한 문제와 상관없이 plan · apply 된다.
 
 ## 4. CI 자격 증명 (OIDC)
 
