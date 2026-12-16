@@ -43,7 +43,7 @@ locals {
       subject = "repo:${local.github.owner}@${local.github.owner_id}/infra@${local.github.repo_ids.infra}:environment:plan"
     }
 
-    # app 이미지 push: main 병합 시 ECR · ACR 에 이미지를 올린다 (레지스트리별 push 권한은 shared 에서 준다)
+    # app 이미지 push: main 병합 시 ECR · ACR 에 이미지를 올린다 (push 권한: ECR 은 shared, ACR AcrPush 는 bootstrap 이 로컬에서 할당)
     release = {
       subject = "repo:${local.github.owner}@${local.github.owner_id}/app@${local.github.repo_ids.app}:environment:release"
     }

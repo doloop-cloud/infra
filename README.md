@@ -16,9 +16,9 @@ infra/
 │       ├── infra.plan.yml         dev → main PR: 바뀐 스택 plan + PR 코멘트
 │       ├── infra.deploy.yml       main 병합: 바뀐 스택을 순서대로 apply
 │       └── _terraform.yml         스택 하나 plan/apply (재사용 워크플로)
-├── bootstrap/                     ⓪ 팀장 로컬 전용, .gitignore: state 버킷 · CI 가 쓸 OIDC 역할(apply)
+├── bootstrap/                     ⓪ 팀장 로컬 전용, .gitignore: state 버킷 · OIDC provider · CI 가 쓸 OIDC 역할(apply) · Azure 역할 할당
 ├── global/                        ① OIDC: plan 용 · 이미지 push 용 역할/관리 ID
-├── shared/                        ② ECR · ACR (+ 이미지 push 권한 할당)
+├── shared/                        ② ECR · ACR (+ ECR push 권한)
 ├── core/
 │   ├── azure/                     ③ VNet · AKS Automatic · MySQL · Key Vault · Traffic Manager · DNS
 │   │   └── modules/               core/azure 가 쓰는 모듈
@@ -102,9 +102,9 @@ Azure 스택도 state 는 S3 에 둔다. 그래서 모든 CI job 이 AWS 에 로
 
 | 용도 | 만드는 곳 | AWS | Azure | GitHub environment |
 |---|---|---|---|---|
-| infra apply | **bootstrap** | IAM 역할 (Admin) | 관리 ID (구독 Owner) | infra `apply` |
-| infra plan | global | IAM 역할 (ReadOnly + state 버킷 읽기) | 관리 ID (구독 Reader) | infra `plan` |
-| 이미지 push | global (권한은 shared) | IAM 역할 (ECR push) | 관리 ID (ACR `AcrPush`) | app `release` |
+| infra apply | **bootstrap** | IAM 역할 (Admin) | 관리 ID (구독 Contributor) | infra `apply` |
+| infra plan | global (Reader 할당은 bootstrap) | IAM 역할 (ReadOnly + state 버킷 읽기) | 관리 ID (구독 Reader) | infra `plan` |
+| 이미지 push | global (ECR 권한은 shared, AcrPush 할당은 bootstrap) | IAM 역할 (ECR push) | 관리 ID (ACR `AcrPush`) | app `release` |
 
 신뢰 조건(subject). 2026-07-15 이후 만든 저장소라 불변 형식을 쓴다. Azure federated credential 은 와일드카드가 안 되므로 정확히 적는다.
 
@@ -115,6 +115,10 @@ Azure 스택도 state 는 S3 에 둔다. 그래서 모든 CI job 이 AWS 에 로
 | 이미지 push | `repo:doloop-cloud@363945043/app@1497820939:environment:release` |
 
 > environment `apply` 에 배포 브랜치를 `main` 으로 제한하면, main 이 아닌 곳에서는 apply 역할을 받을 수 없다.
+
+> Azure apply 관리 ID 는 구독 **Contributor** 라 역할 할당(`roleAssignments/write`) · 잠금 · 정책을 만들 수 없다.
+> 팀장 계정의 User Access Administrator 에 ABAC 조건(Owner · UAA · RBAC Administrator 할당 불가)이 있어 Owner 를 줄 수 없기 때문이다.
+> 그래서 Azure 역할 할당은 모두 `bootstrap/main-rbac.tf` 에서 팀장이 로컬로 만든다 (6. 스택 작성 규칙 › Azure 역할 할당).
 
 ## 5. GitHub 설정
 
@@ -179,6 +183,15 @@ Azure 스택도 state 는 S3 에 둔다. 그래서 모든 CI job 이 AWS 에 로
 - plan 은 로컬이 아니라 **dev → main PR 의 infra plan 코멘트**로 확인한다 (팀원은 state · 클라우드 자격 증명이 없다)
 - provider 버전을 올릴 때만 lock 을 다시 만든다:
   `terraform providers lock -platform=linux_amd64 -platform=windows_amd64 -platform=darwin_amd64 -platform=darwin_arm64`
+
+### Azure 역할 할당
+
+- CI(apply 관리 ID)는 Contributor 라 아래 리소스를 만들면 deploy 가 `AuthorizationFailed` 로 실패한다. **스택에 넣지 않는다**
+  - `azurerm_role_assignment` (AcrPull, Key Vault Secrets User, Network Contributor 등)
+  - `azurerm_management_lock`, Azure Policy 할당
+- 필요하면 팀장에게 "누구에게 · 어떤 역할을 · 어느 범위에" 를 알려 준다. 팀장이 대상 리소스가 배포된 뒤 `bootstrap/main-rbac.tf` 에 추가해 로컬에서 apply 한다
+- 순서: 스택 PR 병합(리소스 생성) → 팀장이 bootstrap 에 역할 할당 추가 · 로컬 apply → 그 역할이 필요한 기능 동작 (예: AKS 생성 후 AcrPull 이 할당돼야 이미지 pull 가능)
+- AKS 를 만들 때 kubelet 관리 ID 를 리소스 ID 로 output 해 두면 팀장이 bootstrap 에서 찾기 쉽다
 
 ### 작업 흐름
 

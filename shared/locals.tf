@@ -29,8 +29,6 @@ locals {
 
   # global 이 만든 이미지 push 용 자격 증명 (이름으로 찾는다)
   release = {
-    aws_role_name       = "${local.namespace}-iamrole-github-actions-release"
-    azure_identity_name = "${local.namespace}-id-github-actions-release"
-    azure_identity_rg   = "${local.namespace}-rg-global"
+    aws_role_name = "${local.namespace}-iamrole-github-actions-release"
   }
 }

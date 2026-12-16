@@ -13,7 +13,7 @@ output "acr_login_server" {
   value = azurerm_container_registry.this.login_server
 }
 
-# core/azure 가 AKS kubelet 에 AcrPull 을 줄 때 쓴다
+# ACR 리소스 ID (역할 할당은 bootstrap/main-rbac.tf 가 이름으로 조회해 만든다)
 output "acr_id" {
   value = azurerm_container_registry.this.id
 }
