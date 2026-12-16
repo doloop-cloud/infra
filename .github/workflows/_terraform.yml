@@ -114,8 +114,9 @@ jobs:
         run: |
           case "$CLUSTER" in
             "")  ready=true ;;
-            eks) aws eks describe-cluster --name "$EKS_CLUSTER_NAME" > /dev/null 2>&1 && ready=true || ready=false ;;
-            aks) az aks show -n "$AKS_CLUSTER_NAME" -g "$AKS_RESOURCE_GROUP" > /dev/null 2>&1 && ready=true || ready=false ;;
+            # 변수가 비어 있으면 클러스터가 없는 것으로 본다 (aws eks describe-cluster --name "" 는 성공으로 끝난다)
+            eks) [ -n "$EKS_CLUSTER_NAME" ] && aws eks describe-cluster --name "$EKS_CLUSTER_NAME" > /dev/null 2>&1 && ready=true || ready=false ;;
+            aks) [ -n "$AKS_CLUSTER_NAME" ] && [ -n "$AKS_RESOURCE_GROUP" ] && az aks show -n "$AKS_CLUSTER_NAME" -g "$AKS_RESOURCE_GROUP" > /dev/null 2>&1 && ready=true || ready=false ;;
             *)   echo "::error::알 수 없는 cluster: $CLUSTER"; exit 1 ;;
           esac
           [ "$ready" = true ] || echo "::notice::$CLUSTER 클러스터가 아직 없어 ${WORKING_DIR} 를 건너뜁니다"
