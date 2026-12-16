@@ -26,11 +26,3 @@ resource "azurerm_federated_identity_credential" "ci" {
   audience                  = ["api://AzureADTokenExchange"]
   subject                   = each.value.subject
 }
-
-# plan: 구독 읽기 전용 (역할 할당이라 apply 관리 ID 에 구독 Owner 가 있어야 만들 수 있다)
-resource "azurerm_role_assignment" "plan_reader" {
-  scope                = data.azurerm_subscription.current.id
-  role_definition_name = "Reader"
-  principal_id         = azurerm_user_assigned_identity.ci["plan"].principal_id
-  principal_type       = "ServicePrincipal"
-}
