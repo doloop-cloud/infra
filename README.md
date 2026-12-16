@@ -92,7 +92,8 @@ terraform init -backend-config="bucket=<TFSTATE_BUCKET>" -backend-config="region
 | core/azure · core/aws | `core/azure/terraform.tfstate` · `core/aws/terraform.tfstate` |
 | bootstrap-argocd/azure · aws | `bootstrap-argocd/azure/terraform.tfstate` · `bootstrap-argocd/aws/terraform.tfstate` |
 
-Azure 스택도 state 는 S3 에 둔다. 그래서 모든 CI job 이 AWS · Azure 양쪽에 로그인한다.
+Azure 스택도 state 는 S3 에 둔다. 그래서 모든 CI job 이 AWS 에 로그인하고, Azure 에는 azurerm provider 를 쓰는 스택(모듈 포함)만 로그인한다.
+`core/aws` · `bootstrap-argocd/aws` 같은 AWS 전용 스택은 Azure 장애나 권한 문제와 상관없이 plan · apply 된다.
 
 ## 4. CI 자격 증명 (OIDC)
 
@@ -144,3 +145,44 @@ Azure 스택도 state 는 S3 에 둔다. 그래서 모든 CI job 이 AWS · Azur
 
 > GitHub 에서는 자기 PR 을 승인할 수 없다. dev → main PR 은 팀원이 열고 팀장이 승인한다.
 > 팀장이 직접 연 PR 은 ruleset bypass(조직 관리자, PR 에서만)로 병합한다.
+
+## 6. 스택 작성 규칙 (팀원용)
+
+### 파일 구성
+
+모든 스택에 아래 두 파일이 미리 있다. backend · provider 는 여기서만 정의하고, 리소스는 새 파일에 쓴다.
+
+| 파일 | 내용 | 고쳐도 되나 |
+|---|---|---|
+| `providers.tf` | Terraform · provider 버전, `backend "s3"`(key 만), provider 설정 | ❌ 팀장과 상의 |
+| `locals.tf` | `namespace`, 리전, 공통 태그 | 값 추가는 ⭕, 기존 값 변경은 ❌ |
+| `.terraform.lock.hcl` | provider 버전 고정 (linux · windows · mac) | ❌ 직접 편집 금지 |
+| `main-<주제>.tf` | 리소스 (예: `main-vnet.tf`, `main-aks.tf`) | ⭕ |
+| `variables.tf` · `outputs.tf` · `datasources.tf` | 필요할 때 만든다 | ⭕ |
+
+### 이름 · 태그
+
+- 리소스 이름: `${local.namespace}-<종류>-<이름>` → `doloop-dr-vnet-main`, `doloop-dr-eks-main`
+- 하이픈을 못 쓰는 리소스(ACR, Storage Account)는 하이픈을 뺀다 → `doloopdracr`
+- AWS 는 provider `default_tags` 로 공통 태그가 자동으로 붙는다. Azure 리소스에는 `tags = local.tags` 를 직접 넣는다
+- `locals.tf` 의 `# tflint-ignore: terraform_unused_declarations` 는 아직 안 쓰는 값이라 붙여 둔 것이다. 그 값을 쓰기 시작하면 주석을 지운다
+
+### 모듈
+
+- 위치: 쓰는 스택 아래 `core/<cloud>/modules/<이름>/` (`main.tf`, `variables.tf`, `outputs.tf`, `versions.tf`)
+- 호출: `source = "./modules/<이름>"`
+- 모듈에는 `provider` · `backend` 블록을 두지 않는다 (`versions.tf` 에 `required_providers` 만)
+
+### 검증과 plan
+
+- 커밋 전: `tools/fmt.sh -c` 그리고 스택 디렉터리에서 `terraform init -backend=false && terraform validate`
+- plan 은 로컬이 아니라 **dev → main PR 의 infra plan 코멘트**로 확인한다 (팀원은 state · 클라우드 자격 증명이 없다)
+- provider 버전을 올릴 때만 lock 을 다시 만든다:
+  `terraform providers lock -platform=linux_amd64 -platform=windows_amd64 -platform=darwin_amd64 -platform=darwin_arm64`
+
+### 작업 흐름
+
+1. `dev` 에서 `feat/<스택>-<작업>` 브랜치를 만든다 (예: `feat/core-azure-vnet`)
+2. push 하면 infra check(fmt · validate · tflint · trivy)가 돈다
+3. `dev` 에 push(병합) → `dev → main` PR 을 연다 → 바뀐 스택의 plan 이 PR 코멘트로 달린다
+4. 팀장 승인 후 병합하면 infra deploy 가 의존 순서대로 apply 한다

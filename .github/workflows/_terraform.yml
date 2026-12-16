@@ -3,6 +3,8 @@ name: terraform (reusable)
 # 스택 하나를 plan 또는 apply 한다. infra.plan.yml · infra.deploy.yml 이 호출한다
 #
 # 인증: GitHub OIDC 로 AWS 역할 · Azure 관리 ID 에 로그인한다
+#   - AWS: state 가 S3 에 있으므로 모든 스택이 로그인한다
+#   - Azure: azurerm provider 를 쓰는 스택만 로그인한다 (core/aws 등 AWS 전용 스택은 Azure 장애 · 권한과 무관하게 돈다)
 #   - mode=plan  → environment `plan`  (읽기 전용 권한)
 #   - mode=apply → environment `apply` (main 브랜치만 배포 허용, 쓰기 권한)
 #   environment 마다 같은 이름의 시크릿 AWS_ROLE_ARN · AZURE_CLIENT_ID 를 둔다
@@ -70,6 +72,13 @@ jobs:
             echo "exists=false" >> "$GITHUB_OUTPUT"
             echo "::notice::${WORKING_DIR} 에 .tf 파일이 없어 건너뜁니다"
           fi
+          # 스택(모듈 포함)이 azurerm provider 를 선언하거나 azurerm_ 리소스 · data 를 쓰면 Azure 에도 로그인한다
+          if grep -rqsE --include="*.tf" 'hashicorp/azurerm|(resource|data)[[:space:]]+"azurerm_' .; then
+            echo "azure=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "azure=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::${WORKING_DIR} 는 azurerm 을 쓰지 않아 Azure 로그인을 건너뜁니다"
+          fi
 
       - name: Setup Terraform
         if: steps.stack.outputs.exists == 'true'
@@ -86,7 +95,7 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
 
       - name: Azure Login (OIDC)
-        if: steps.stack.outputs.exists == 'true'
+        if: steps.stack.outputs.exists == 'true' && steps.stack.outputs.azure == 'true'
         uses: azure/login@v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -105,8 +114,9 @@ jobs:
         run: |
           case "$CLUSTER" in
             "")  ready=true ;;
-            eks) aws eks describe-cluster --name "$EKS_CLUSTER_NAME" > /dev/null 2>&1 && ready=true || ready=false ;;
-            aks) az aks show -n "$AKS_CLUSTER_NAME" -g "$AKS_RESOURCE_GROUP" > /dev/null 2>&1 && ready=true || ready=false ;;
+            # 변수가 비어 있으면 클러스터가 없는 것으로 본다 (aws eks describe-cluster --name "" 는 성공으로 끝난다)
+            eks) [ -n "$EKS_CLUSTER_NAME" ] && aws eks describe-cluster --name "$EKS_CLUSTER_NAME" > /dev/null 2>&1 && ready=true || ready=false ;;
+            aks) [ -n "$AKS_CLUSTER_NAME" ] && [ -n "$AKS_RESOURCE_GROUP" ] && az aks show -n "$AKS_CLUSTER_NAME" -g "$AKS_RESOURCE_GROUP" > /dev/null 2>&1 && ready=true || ready=false ;;
             *)   echo "::error::알 수 없는 cluster: $CLUSTER"; exit 1 ;;
           esac
           [ "$ready" = true ] || echo "::notice::$CLUSTER 클러스터가 아직 없어 ${WORKING_DIR} 를 건너뜁니다"
