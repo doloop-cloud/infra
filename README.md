@@ -102,7 +102,7 @@ Azure 스택도 state 는 S3 에 둔다. 그래서 모든 CI job 이 AWS 에 로
 
 | 용도 | 만드는 곳 | AWS | Azure | GitHub environment |
 |---|---|---|---|---|
-| infra apply | **bootstrap** | IAM 역할 (Admin) | 관리 ID `kdt-github-action` (구독 Contributor + User Access Administrator) | infra `apply` |
+| infra apply | **bootstrap** | IAM 역할 (Admin) | 관리 ID `kdt-github-action` (구독 Contributor + 조건부 RBAC Administrator) | infra `apply` |
 | infra plan | global | IAM 역할 (ReadOnly + state 버킷 읽기) | 관리 ID (구독 Reader) | infra `plan` |
 | 이미지 push | global (ECR 권한 · AcrPush 할당은 shared) | IAM 역할 (ECR push) | 관리 ID (ACR `AcrPush`) | app `release` |
 
@@ -117,7 +117,9 @@ Azure 스택도 state 는 S3 에 둔다. 그래서 모든 CI job 이 AWS 에 로
 > environment `apply` 에 배포 브랜치를 `main` 으로 제한하면, main 이 아닌 곳에서는 apply 역할을 받을 수 없다.
 
 > Azure apply 관리 ID `kdt-github-action` 은 bootstrap 이 만들고 구독 **Contributor** 를 준다.
-> 역할 할당(`roleAssignments/write`)에 필요한 구독 **User Access Administrator** 는 구독 관리자가 이 ID 에 직접 할당했다(Terraform 밖).
+> 역할 할당(`roleAssignments/write`)에 필요한 구독 **Role Based Access Control Administrator** 는 구독 관리자가 이 ID 에 직접 할당했다(Terraform 밖, 2026-12-17).
+> 조건이 붙어 있어 **AcrPull · AcrPush · Reader · Azure Kubernetes Service RBAC Cluster Admin** 4개 역할만, **서비스 주체(관리 ID 포함)** 에게만 할당 · 삭제할 수 있다.
+> 다른 역할이 필요하면 관리자에게 조건에 추가해 달라고 요청한다.
 > 그래서 이 관리 ID 를 지우거나 새로 만들면 안 된다(bootstrap 에 `prevent_destroy`). 새로 만들면 관리자에게 다시 요청해야 한다.
 
 ## 5. GitHub 설정
@@ -187,9 +189,10 @@ Azure 스택도 state 는 S3 에 둔다. 그래서 모든 CI job 이 AWS 에 로
 ### Azure 역할 할당
 
 - 역할 할당(`azurerm_role_assignment`)은 **그 역할이 필요한 리소스를 만드는 스택에 같이 넣는다** (예: AKS kubelet 의 AcrPull 은 core/azure)
-- 범위는 필요한 만큼만 좁게 잡는다(구독보다 리소스 그룹 · 리소스). `principal_type = "ServicePrincipal"` 을 적어 생성 직후 할당 실패를 피한다
+- 범위는 필요한 만큼만 좁게 잡는다(구독보다 리소스 그룹 · 리소스). `principal_type = "ServicePrincipal"` 은 **반드시** 적는다: 생성 직후 할당 실패를 피하고, apply ID 권한의 조건이 요청의 주체 유형을 검사한다
+- 할당할 수 있는 역할은 AcrPull · AcrPush · Reader · Azure Kubernetes Service RBAC Cluster Admin 4개뿐이다(4절). 다른 역할은 apply 가 `AuthorizationFailed` 로 실패하므로 먼저 팀장에게 요청한다
 - **Owner · User Access Administrator · Role Based Access Control Administrator 는 할당하지 않는다** (권한 상승. 필요하면 팀장에게 요청)
-- `azurerm_management_lock` · Azure Policy 할당도 같은 권한으로 만들 수 있지만, 넣기 전에 팀장과 상의한다
+- `azurerm_management_lock` · Azure Policy 할당은 apply ID 권한(Contributor + RBAC Administrator)으로 만들 수 없다. 필요하면 팀장과 상의한다
 
 ### 작업 흐름
 
