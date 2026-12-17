@@ -8,10 +8,9 @@ Azure(한국 중부 koreacentral, Active)와 AWS(서울 ap-northeast-2, DR Pilot
 ```text
 infra/
 ├── .github/
-│   ├── CODEOWNERS                 main PR 승인자(팀장)
+│   ├── CODEOWNERS                 PR 리뷰 요청 대상(팀장, 승인은 필수 아님)
 │   ├── filters.yml                스택별 변경 감지 규칙
 │   └── workflows/
-│       ├── branch-guard.yml       main PR 은 dev 에서만
 │       ├── infra.check.yml        feat/* · dev push: quality gate 만
 │       ├── infra.plan.yml         PR(→dev, →main): quality gate → 바뀐 스택 plan + PR 코멘트 → plan-gate
 │       ├── _quality-gate.yml      fmt · validate · tflint · trivy (재사용 워크플로, 자격 증명 없음)
@@ -35,16 +34,15 @@ infra/
 ## 2. 브랜치 흐름
 
 ```text
-feat/<작업>  ──PR──▶  dev  ──PR──▶  main
-   │                   │              │
-   └ push: infra check ├ infra plan   ├ branch guard (dev 에서 온 PR 인지)
-                       │  quality gate├ infra plan
-                       │  → plan      │  quality gate → plan → plan-gate
-                       │  → plan-gate └ 팀장 승인 → 병합 → infra deploy (apply)
-                       └ plan-gate 성공 → 팀원 누구나 병합
+feat/<작업>  ──push──▶  dev  ──PR──▶  main
+   │                    │             │
+   └ infra check        └ infra check ├ infra plan: quality gate → plan → plan-gate
+                                      └ 체크 통과 → 팀원 누구나 병합 → infra deploy (apply)
 ```
 
-gallery-eks 의 review 워크플로처럼 PR 마다 정적 검사(quality gate)가 먼저 돌고, 성공해야 plan 이 돈다. 마지막 `plan-gate` 가 둘 다 성공했는지 확인하며, ruleset 은 이 체크가 성공해야 병합을 허용한다.
+- dev 에는 바로 push 한다(PR 불필요). 원하면 `feat → dev` PR 을 열어 같은 검사 · plan 을 미리 볼 수 있다(필수 아님)
+- gallery-eks 의 review 워크플로처럼 PR 마다 정적 검사(quality gate)가 먼저 돌고, 성공해야 plan 이 돈다. 마지막 `plan-gate` 가 둘 다 성공했는지 확인하며, main ruleset 은 이 체크가 성공해야 병합을 허용한다
+- main 병합에 승인은 필요 없다. **병합하는 순간 apply 되므로 PR 의 plan 코멘트를 꼭 확인하고 병합한다**
 
 | 이벤트 | 워크플로 | 자격 증명 | 하는 일 |
 |---|---|---|---|
@@ -149,12 +147,10 @@ Azure 스택도 state 는 S3 에 둔다. 그래서 모든 CI job 이 AWS 에 로
 
 | 브랜치 | 규칙 |
 |---|---|
-| `main` | PR 필수 · 승인 1 · Code Owner 리뷰 필수 · 필수 체크(`dev-only`, `plan-gate`) · force push · 삭제 금지 |
-| `dev` | PR 필수 · 승인 없음(팀원 누구나 병합) · 필수 체크(`plan-gate`) · force push · 삭제 금지 |
+| `main` | PR 필수 · 승인 없음(팀원 누구나 병합) · 필수 체크(`plan-gate`) · force push · 삭제 금지 |
+| `dev` | force push · 삭제 금지 (바로 push 가능) |
 
-> dev 에 바로 push 할 수 없다. feat 브랜치를 push 하고 dev 로 PR 을 연다.
-> GitHub 에서는 자기 PR 을 승인할 수 없다. dev → main PR 은 팀원이 열고 팀장이 승인한다.
-> 팀장이 직접 연 PR 은 ruleset bypass(조직 관리자, PR 에서만)로 병합한다.
+> 조직 관리자(팀장)는 ruleset 을 bypass 한다. 그 밖의 사람은 dev → main PR 의 체크가 통과해야 병합할 수 있다.
 
 ## 6. 스택 작성 규칙 (팀원용)
 
@@ -186,7 +182,7 @@ Azure 스택도 state 는 S3 에 둔다. 그래서 모든 CI job 이 AWS 에 로
 ### 검증과 plan
 
 - 커밋 전: `tools/fmt.sh -c` 그리고 스택 디렉터리에서 `terraform init -backend=false && terraform validate`
-- plan 은 로컬이 아니라 **PR(→dev, →main)의 infra plan 코멘트**로 확인한다 (팀원은 state · 클라우드 자격 증명이 없다)
+- plan 은 로컬이 아니라 **dev → main PR 의 infra plan 코멘트**로 확인한다 (팀원은 state · 클라우드 자격 증명이 없다)
 - provider 버전을 올릴 때만 lock 을 다시 만든다:
   `terraform providers lock -platform=linux_amd64 -platform=windows_amd64 -platform=darwin_amd64 -platform=darwin_arm64`
 
@@ -202,11 +198,11 @@ Azure 스택도 state 는 S3 에 둔다. 그래서 모든 CI job 이 AWS 에 로
 
 1. `dev` 에서 `feat/<스택>-<작업>` 브랜치를 만든다 (예: `feat/core-azure-vnet`)
 2. push 하면 infra check(fmt · validate · tflint · trivy)가 돈다
-3. `feat → dev` PR 을 연다 → quality gate · plan 이 돌고 plan 이 PR 코멘트로 달린다 → `plan-gate` 성공하면 본인이 병합
-4. `dev → main` PR 을 연다(이미 열려 있으면 커밋이 자동으로 붙는다) → 같은 검사 · plan
-5. 팀장 승인 후 병합하면 infra deploy 가 의존 순서대로 apply 한다
+3. 작업 브랜치를 `dev` 에 push 한다
+4. `dev → main` PR 을 연다(이미 열려 있으면 커밋이 자동으로 붙는다) → quality gate · plan 이 돌고 plan 이 PR 코멘트로 달린다
+5. `plan-gate` 가 성공하고 plan 이 예상대로면 병합한다 → infra deploy 가 의존 순서대로 apply 한다
 
-### PR 올리는 방법
+### dev 에 올리고 main 에 반영하는 방법
 
 처음 한 번:
 
@@ -227,16 +223,20 @@ terraform fmt -recursive
 git add .
 git commit -m "feat: core/azure VNet 추가"
 
-# 3. 작업 브랜치를 push (dev 에 바로 push 하지 않는다)
-git push -u origin feat/core-azure-vnet
+# 3. 그 사이 바뀐 dev 위로 옮긴 뒤 dev 에 push
+git fetch origin
+git rebase origin/dev
+git push origin HEAD:dev
 ```
 
-4. GitHub 에서 **base: `dev` ← compare: `feat/core-azure-vnet`** 로 PR 을 연다 (`gh pr create --base dev` 도 된다)
-5. `plan-gate` 체크가 초록색이 되면 PR 의 plan 코멘트(add · change · destroy 개수)를 확인하고 **Merge** 를 누른다
-6. 병합 후 작업 브랜치는 지운다 (PR 화면의 Delete branch, 로컬은 `git branch -d feat/core-azure-vnet`)
+4. GitHub 에서 **base: `main` ← compare: `dev`** 로 PR 을 연다 (`gh pr create --base main --head dev` 도 된다). 이미 열린 dev → main PR 이 있으면 새 커밋이 자동으로 붙는다
+5. `plan-gate` 체크가 초록색이 되면 PR 의 plan 코멘트(add · change · destroy 개수)를 확인하고 **Merge** 를 누른다 → 바로 apply 된다
 
-- `plan-gate` 가 빨간색이면 실패한 단계(quality-gate 또는 plan)의 로그를 보고 고친 뒤 같은 브랜치에 다시 push 한다. PR 에 자동으로 반영된다. fmt 실패는 `terraform fmt -recursive` 로 고친다
-- dev 가 그 사이 바뀌어 충돌하면: `git fetch origin && git rebase origin/dev` 후 `git push --force-with-lease` (자기 feat 브랜치만. dev · main 은 force push 가 막혀 있다)
-- `git push origin dev` · `git push origin HEAD:dev` 처럼 dev 에 바로 push 하면 ruleset 에 막힌다
-- dev → main PR 은 `feat/*` 에서 열 수 없다(`dev-only` 체크 실패). main 에 병합되면 바뀐 스택이 바로 apply 된다
+- `git push origin HEAD:dev` 는 "지금 브랜치(HEAD)를 원격 dev 로 올린다"는 뜻이다. 로컬 브랜치 이름(`feat/...`)과 원격 브랜치 이름(`dev`)이 달라 콜론(`:`)이 필요하다. 콜론 없이 `git push origin dev` 를 치면 로컬 `dev` 브랜치를 찾다가 `src refspec dev does not match any` 로 실패한다
+- 콜론이 싫으면 로컬 `dev` 에서 바로 작업한다: `git switch dev` → `git pull --rebase` → 작업 · 커밋 → `git push origin dev`
+- push 가 `rejected (non-fast-forward)` 로 거절되면 다른 사람이 먼저 push 한 것이다. 3번의 `git fetch origin` → `git rebase origin/dev` 를 다시 하고 push 한다
+- dev · main 은 force push(`--force`)가 막혀 있다. 이미 dev 에 올라간 커밋은 고치지 말고 새 커밋으로 바로잡는다
+- `plan-gate` 가 빨간색이면 실패한 단계(quality-gate 또는 plan)의 로그를 보고 고친 커밋을 dev 에 다시 push 한다. PR 에 자동으로 반영된다. fmt 실패는 `terraform fmt -recursive` 로 고친다
+- dev 에 올리기 전에 검사 · plan 을 미리 보고 싶으면 작업 브랜치를 push(`git push -u origin feat/...`)하고 `feat → dev` PR 을 열어도 된다(필수 아님)
+- main 으로의 PR 은 보통 dev 에서 연다. 출발 브랜치 제한은 없으므로(12/17 branch guard 제거) `feat/*` 에서 main 으로 바로 열지 않도록 주의한다
 - `bootstrap/` 은 팀장 로컬 전용이라 팀원 저장소에는 없다. 만들지 않는다
