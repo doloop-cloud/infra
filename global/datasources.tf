@@ -6,3 +6,5 @@ data "aws_iam_openid_connect_provider" "github" {
 data "aws_iam_policy" "readonly" {
   name = "ReadOnlyAccess"
 }
+
+data "azurerm_subscription" "current" {}
