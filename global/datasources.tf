@@ -10,3 +10,5 @@ data "aws_iam_policy" "readonly" {
 
 # 지금 로그인한 Azure 구독 (plan 관리 ID 에 구독 Reader 를 줄 때 범위로 쓴다)
 data "azurerm_subscription" "current" {}
+
+# CI 흐름 검증용 주석 (2026-12-17, 동작 변경 없음)
