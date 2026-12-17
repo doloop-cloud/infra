@@ -1,6 +1,6 @@
 # infra
 
-Azure(한국, Active)와 AWS(도쿄, DR Pilot Light) 인프라를 만드는 Terraform 저장소다.
+Azure(한국 중부 koreacentral, Active)와 AWS(서울 ap-northeast-2, DR Pilot Light) 인프라를 만드는 Terraform 저장소다.
 `bootstrap` 만 팀장이 로컬에서 apply 하고(Git 에 올리지 않음), 나머지는 GitHub Actions 가 apply 한다(GitOps).
 
 ## 1. 구조
@@ -25,8 +25,8 @@ infra/
 │   └── aws/                       ③ VPC · EKS Auto Mode · RDS · NAT · Secrets Manager
 │       └── modules/               core/aws 가 쓰는 모듈
 ├── bootstrap-argocd/
-│   ├── azure/                     ④ AKS 에 Argo CD + root Application (site: korea)
-│   └── aws/                       ④ EKS 에 Argo CD + root Application (site: japan)
+│   ├── azure/                     ④ AKS 에 Argo CD + root Application (site: azure)
+│   └── aws/                       ④ EKS 에 Argo CD + root Application (site: aws)
 ├── tools/fmt.sh                   전체 terraform fmt
 └── .tflint.hcl                    공용 TFLint 설정 (terraform · aws · azurerm)
 ```
@@ -81,7 +81,7 @@ terraform {
 로컬에서 plan 할 때:
 
 ```bash
-terraform init -backend-config="bucket=<TFSTATE_BUCKET>" -backend-config="region=ap-northeast-1"
+terraform init -backend-config="bucket=<TFSTATE_BUCKET>" -backend-config="region=ap-northeast-2"
 ```
 
 | 스택 | key |
@@ -126,9 +126,9 @@ Azure 스택도 state 는 S3 에 둔다. 그래서 모든 CI job 이 AWS 에 로
 
 | 이름 | 예 |
 |---|---|
-| `AWS_REGION` | `ap-northeast-1` |
-| `TFSTATE_BUCKET` | bootstrap 이 만든 버킷 이름 |
-| `TFSTATE_REGION` | `ap-northeast-1` |
+| `AWS_REGION` | `ap-northeast-2` |
+| `TFSTATE_BUCKET` | bootstrap 이 만든 버킷 이름 (`doloop-dr-tfstate-kr`) |
+| `TFSTATE_REGION` | `ap-northeast-2` |
 | `AZURE_TENANT_ID` · `AZURE_SUBSCRIPTION_ID` | |
 | `EKS_CLUSTER_NAME` | core/aws 가 만드는 클러스터 이름 |
 | `AKS_CLUSTER_NAME` · `AKS_RESOURCE_GROUP` | core/azure 가 만드는 클러스터 · 리소스 그룹 |

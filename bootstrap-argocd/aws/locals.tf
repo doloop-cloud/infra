@@ -7,8 +7,8 @@ locals {
   # tflint-ignore: terraform_unused_declarations
   namespace = "${local.org}-${local.project}"
 
-  # DR 리전 (도쿄)
-  aws_region = "ap-northeast-1"
+  # DR 리전 (서울). Azure(Active)와 같은 한국에 둔다
+  aws_region = "ap-northeast-2"
 
   # AWS 는 provider default_tags 로 자동으로 붙는다. Azure 리소스는 tags = local.tags 를 직접 넣는다
   tags = {

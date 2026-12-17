@@ -1,4 +1,4 @@
-# core/aws: VPC · EKS Auto Mode · RDS · NAT · Secrets Manager (DR, 도쿄)
+# core/aws: VPC · EKS Auto Mode · RDS · NAT · Secrets Manager (DR, 서울)
 terraform {
   required_version = ">= 1.17.0"
 

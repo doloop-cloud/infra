@@ -1,6 +1,6 @@
 # 다른 레포 · 스택에 옮겨 적는 값 (terraform output 으로 확인)
 
-# ECR 저장소 URL → k8s 레포 japan-prod overlay 의 images.newName
+# ECR 저장소 URL → k8s 레포 aws-prod overlay 의 images.newName
 output "ecr_repository_urls" {
   value = { for k, r in aws_ecr_repository.app : k => r.repository_url }
 }
@@ -10,7 +10,7 @@ output "acr_name" {
   value = azurerm_container_registry.this.name
 }
 
-# ACR 로그인 서버(doloopdracr.azurecr.io) → k8s 레포 korea-* overlay 의 images.newName 앞부분
+# ACR 로그인 서버(doloopdracr.azurecr.io) → k8s 레포 azure-* overlay 의 images.newName 앞부분
 output "acr_login_server" {
   value = azurerm_container_registry.this.login_server
 }

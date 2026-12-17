@@ -1,9 +1,13 @@
-# ECR (도쿄): DR 쪽 EKS 가 pull 할 이미지 저장소. 앱마다 하나 (petclinic-web, petclinic-was)
+# ECR (서울): DR 쪽 EKS 가 pull 할 이미지 저장소. 앱마다 하나 (petclinic-web, petclinic-was)
 #   EKS 노드의 pull 권한은 EKS 를 만드는 core/aws 에서 준다
 resource "aws_ecr_repository" "app" {
   for_each = toset(local.apps)
 
   name = "${local.image_prefix}-${each.key}"
+
+  # 리전을 명시한다. AWS provider 6 은 리소스마다 만든 리전을 state 에 저장해서,
+  # provider 의 region 만 바꾸면 기존 저장소를 원래 리전(도쿄)에서 계속 관리한다 (2026-12-17 서울 이전 때 확인)
+  region = local.aws_region
 
   # 태그가 커밋 sha 7자리라 같은 태그로 다시 push 할 일이 없다. 덮어쓰기를 막아 배포된 이미지가 바뀌지 않게 한다
   image_tag_mutability = "IMMUTABLE"
@@ -26,6 +30,7 @@ resource "aws_ecr_repository" "app" {
 resource "aws_ecr_lifecycle_policy" "app" {
   for_each = aws_ecr_repository.app
 
+  region     = local.aws_region
   repository = each.value.name
 
   policy = jsonencode({

@@ -1,4 +1,4 @@
-# bootstrap-argocd/azure: AKS 에 Argo CD + root Application (site: korea). helm · kubernetes provider 는 1.3.2 에서 추가
+# bootstrap-argocd/azure: AKS 에 Argo CD + root Application (site: azure). helm · kubernetes provider 는 1.3.2 에서 추가
 terraform {
   required_version = ">= 1.17.0"
 

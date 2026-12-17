@@ -6,8 +6,8 @@ locals {
   # 하이픈을 못 쓰는 리소스(ACR · Storage Account)는 하이픈을 빼고 쓴다 (예: doloopdracr)
   namespace = "${local.org}-${local.project}"
 
-  # DR 리전 (도쿄)
-  aws_region = "ap-northeast-1"
+  # DR 리전 (서울). Azure(Active)와 같은 한국에 둔다
+  aws_region = "ap-northeast-2"
 
   # Active 리전 (한국 중부)
   azure_location = "koreacentral"
@@ -20,8 +20,8 @@ locals {
     Stack        = "global"
   }
 
-  # bootstrap 이 만든 state 버킷. plan 역할이 이 버킷의 state 를 읽을 수 있게 권한을 준다
-  tfstate_bucket = "doloop-dr-tfstate-cloud"
+  # bootstrap 이 만든 state 버킷(서울). plan 역할이 이 버킷의 state 를 읽을 수 있게 권한을 준다
+  tfstate_bucket = "doloop-dr-tfstate-kr"
 
   github = {
     owner    = "doloop-cloud"
