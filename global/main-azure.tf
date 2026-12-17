@@ -26,3 +26,19 @@ resource "azurerm_federated_identity_credential" "ci" {
   audience                  = ["api://AzureADTokenExchange"]
   subject                   = each.value.subject
 }
+
+# plan: 구독 읽기 전용
+#   역할 할당은 apply 관리 ID(kdt-github-action)의 User Access Administrator(구독 관리자가 직접 할당)로 만든다
+resource "azurerm_role_assignment" "plan_reader" {
+  scope                = data.azurerm_subscription.current.id
+  role_definition_name = "Reader"
+  principal_id         = azurerm_user_assigned_identity.ci["plan"].principal_id
+  principal_type       = "ServicePrincipal"
+}
+
+# bootstrap/main-rbac.tf 가 로컬에서 만든 기존 할당을 이 스택으로 가져온다 (2026-12-17)
+#   import 가 끝난 뒤(main 배포 성공 후) 지워도 된다
+import {
+  to = azurerm_role_assignment.plan_reader
+  id = "/subscriptions/11da5355-4123-4a28-81fe-903e0d3fa673/providers/Microsoft.Authorization/roleAssignments/3a3fd94b-2afa-5730-8f55-1a8fcbb7423f"
+}
