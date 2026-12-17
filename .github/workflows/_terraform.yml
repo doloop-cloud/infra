@@ -127,23 +127,29 @@ jobs:
         if: steps.cluster.outputs.ready == 'true' && inputs.cluster == 'aks'
         run: sudo az aks install-cli --only-kubelogin
 
+      # 스택 backend 에는 key 만 있으므로 버킷 이름 · 리전을 여기서 넘긴다
       - name: Terraform Init
         if: steps.cluster.outputs.ready == 'true'
         working-directory: ${{ env.WORKING_DIR }}
+        env:
+          TFSTATE_BUCKET: ${{ vars.TFSTATE_BUCKET }}
+          TFSTATE_REGION: ${{ vars.TFSTATE_REGION }}
         run: |
           terraform init \
-            -backend-config="bucket=${{ vars.TFSTATE_BUCKET }}" \
-            -backend-config="region=${{ vars.TFSTATE_REGION }}"
+            -backend-config="bucket=$TFSTATE_BUCKET" \
+            -backend-config="region=$TFSTATE_REGION"
 
-      # plan 은 PR 에서 여러 스택이 동시에 돌 수 있으므로 lock 을 잡지 않는다
+      # plan 모드는 읽기 전용 권한이라 state lock 파일을 쓸 수 없고, apply 를 막지도 않게 lock 을 잡지 않는다
+      # apply 모드는 lock 을 잡고 plan 결과를 tfplan 파일로 남겨, 다음 단계에서 정확히 그 plan 만 apply 한다
       - name: Terraform Plan
         id: plan
         if: steps.cluster.outputs.ready == 'true'
         working-directory: ${{ env.WORKING_DIR }}
+        env:
+          LOCK_FLAG: ${{ inputs.mode == 'plan' && '-lock=false' || '' }}
         run: |
           set +e
-          terraform plan -no-color -detailed-exitcode -out=tfplan \
-            ${{ inputs.mode == 'plan' && '-lock=false' || '' }} > plan.log 2>&1
+          terraform plan -no-color -detailed-exitcode -out=tfplan $LOCK_FLAG > plan.log 2>&1
           code=$?
           set -e
           cat plan.log
@@ -151,11 +157,13 @@ jobs:
           echo "exitcode=$code" >> "$GITHUB_OUTPUT"
           [ "$code" -ne 1 ]
 
+      # 바뀐 것이 있을 때(exitcode 2)만 apply 한다
       - name: Terraform Apply
         if: inputs.mode == 'apply' && steps.plan.outputs.exitcode == '2'
         working-directory: ${{ env.WORKING_DIR }}
         run: terraform apply -no-color tfplan
 
+      # PR 에 스택마다 plan 코멘트를 하나씩 단다. 다시 돌면 새 코멘트 대신 같은 코멘트를 고친다(marker 로 찾음)
       - name: Post Plan to PR
         if: always() && inputs.mode == 'plan' && github.event_name == 'pull_request' && steps.plan.outcome != 'skipped'
         uses: actions/github-script@v9

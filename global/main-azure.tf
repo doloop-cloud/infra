@@ -1,4 +1,4 @@
-# CI 용 관리 ID 를 둘 리소스 그룹
+# CI 용 관리 ID(plan · release)를 두는 리소스 그룹
 resource "azurerm_resource_group" "this" {
   name     = "${local.namespace}-rg-global"
   location = local.azure_location
@@ -6,7 +6,7 @@ resource "azurerm_resource_group" "this" {
   tags = local.tags
 }
 
-# CI 용 사용자 할당 관리 ID (plan, release)
+# CI 용 사용자 할당 관리 ID. local.ci 의 key 마다 하나씩 만든다 (plan, release)
 resource "azurerm_user_assigned_identity" "ci" {
   for_each = local.ci
 
@@ -17,6 +17,8 @@ resource "azurerm_user_assigned_identity" "ci" {
   tags = local.tags
 }
 
+# GitHub OIDC 토큰으로 위 관리 ID 에 로그인하게 해 준다 (키 · 비밀번호 없음)
+#   subject 가 정확히 같은 job 의 토큰만 받아들인다 (local.ci 참고)
 resource "azurerm_federated_identity_credential" "ci" {
   for_each = local.ci
 
@@ -27,18 +29,11 @@ resource "azurerm_federated_identity_credential" "ci" {
   subject                   = each.value.subject
 }
 
-# plan: 구독 읽기 전용
-#   역할 할당은 apply 관리 ID(kdt-github-action)의 User Access Administrator(구독 관리자가 직접 할당)로 만든다
+# plan 관리 ID: 구독 전체 읽기 전용 (plan 이 Azure 리소스의 현재 상태를 읽을 수 있게)
+#   release 관리 ID 의 AcrPush 는 ACR 을 만드는 shared 에서 준다
 resource "azurerm_role_assignment" "plan_reader" {
   scope                = data.azurerm_subscription.current.id
   role_definition_name = "Reader"
   principal_id         = azurerm_user_assigned_identity.ci["plan"].principal_id
   principal_type       = "ServicePrincipal"
-}
-
-# bootstrap/main-rbac.tf 가 로컬에서 만든 기존 할당을 이 스택으로 가져온다 (2026-12-17)
-#   import 가 끝난 뒤(main 배포 성공 후) 지워도 된다
-import {
-  to = azurerm_role_assignment.plan_reader
-  id = "/subscriptions/11da5355-4123-4a28-81fe-903e0d3fa673/providers/Microsoft.Authorization/roleAssignments/3a3fd94b-2afa-5730-8f55-1a8fcbb7423f"
 }
