@@ -8,7 +8,7 @@ Azure(한국 중부 koreacentral, Active)와 AWS(서울 ap-northeast-2, DR Pilot
 ```text
 infra/
 ├── .github/
-│   ├── CODEOWNERS                 PR 리뷰 요청 대상(팀장, 승인은 필수 아님)
+│   ├── CODEOWNERS                 PR 리뷰 요청 대상(goungbast251 · MuAn0114, 승인은 필수 아님)
 │   ├── filters.yml                스택별 변경 감지 규칙
 │   └── workflows/
 │       ├── infra.check.yml        feat/* · dev push: quality gate 만
