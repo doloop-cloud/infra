@@ -25,8 +25,8 @@ infra/
 │   └── aws/                       ③ VPC · EKS Auto Mode · RDS · NAT · Secrets Manager
 │       └── modules/               core/aws 가 쓰는 모듈
 ├── bootstrap-argocd/
-│   ├── azure/                     ④ AKS 에 Argo CD + root Application (site: azure)
-│   └── aws/                       ④ EKS 에 Argo CD + root Application (site: aws)
+│   ├── azure/                     ④ AKS 에 Argo CD(Helm 차트) + root Application (site: azure)
+│   └── aws/                       ④ EKS 에 Argo CD(Helm 차트) + root Application (site: aws)
 ├── tools/fmt.sh                   전체 terraform fmt
 └── .tflint.hcl                    공용 TFLint 설정 (terraform · aws · azurerm)
 ```
@@ -130,8 +130,8 @@ Azure 스택도 state 는 S3 에 둔다. 그래서 모든 CI job 이 AWS 에 로
 | `TFSTATE_BUCKET` | bootstrap 이 만든 버킷 이름 (`doloop-dr-tfstate-kr`) |
 | `TFSTATE_REGION` | `ap-northeast-2` |
 | `AZURE_TENANT_ID` · `AZURE_SUBSCRIPTION_ID` | |
-| `EKS_CLUSTER_NAME` | core/aws 가 만드는 클러스터 이름 |
-| `AKS_CLUSTER_NAME` · `AKS_RESOURCE_GROUP` | core/azure 가 만드는 클러스터 · 리소스 그룹 |
+| `EKS_CLUSTER_NAME` | core/aws 가 만드는 클러스터 이름 (`doloop-dr-eks-main`). bootstrap-argocd/aws 의 locals 이름 규칙과 같아야 한다 |
+| `AKS_CLUSTER_NAME` · `AKS_RESOURCE_GROUP` | core/azure 가 만드는 클러스터 · 리소스 그룹 (`doloop-dr-aks-main` · `doloop-dr-rg-core`). bootstrap-argocd/azure 의 locals 이름 규칙과 같아야 한다 |
 
 ### Environments
 
