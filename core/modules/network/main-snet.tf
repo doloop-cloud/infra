@@ -1,0 +1,1 @@
+# snet-agw 1개, snet-aks 1개, snet-db 1개
