@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# tools/fmt.sh — 예제 디렉터리의 .tf 파일을 terraform fmt로 정렬한다
+# tools/fmt.sh — infra 레포의 모든 .tf 파일을 terraform fmt 로 정렬한다 (CI 의 Format Check 와 같은 기준)
 #
 # 사용법:
 #   tools/fmt.sh [-c] [-d] [대상 경로...]
@@ -39,7 +39,7 @@ TARGETS=()
 if [[ $# -gt 0 ]]; then
   for t in "$@"; do TARGETS+=("$(cd "$t" && pwd)"); done
 else
-  for t in "$ROOT"; do [[ -d "$t" ]] && TARGETS+=("$t"); done
+  TARGETS=("$ROOT")
 fi
 
 ARGS=(-list=true)
