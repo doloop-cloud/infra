@@ -200,3 +200,37 @@ Azure 스택도 state 는 S3 에 둔다. 그래서 모든 CI job 이 AWS 에 로
 2. push 하면 infra check(fmt · validate · tflint · trivy)가 돈다
 3. `dev` 에 push(병합) → `dev → main` PR 을 연다 → 바뀐 스택의 plan 이 PR 코멘트로 달린다
 4. 팀장 승인 후 병합하면 infra deploy 가 의존 순서대로 apply 한다
+
+### dev 에 push 하는 방법
+
+처음 한 번:
+
+```bash
+git clone https://github.com/doloop-cloud/infra.git
+cd infra
+```
+
+작업할 때마다:
+
+```bash
+# 1. 최신 dev 에서 작업 브랜치 만들기
+git fetch origin
+git switch -c feat/core-azure-vnet origin/dev
+
+# 2. 작업 후 커밋
+git add .
+git commit -m "feat: core/azure VNet 추가"
+
+# 3. 그 사이 바뀐 dev 위로 옮긴 뒤 dev 에 push
+git fetch origin
+git rebase origin/dev
+git push origin HEAD:dev
+```
+
+- `git push origin HEAD:dev` 는 "지금 브랜치(HEAD)를 원격 dev 로 올린다"는 뜻이다. 로컬 브랜치 이름(`feat/...`)과 원격 브랜치 이름(`dev`)이 다르므로 콜론(`:`)이 필요하다. 콜론 없이 `git push origin dev` 를 치면 로컬 `dev` 브랜치를 찾다가 `src refspec dev does not match any` 로 실패한다
+- 콜론을 쓰기 싫으면 로컬 `dev` 에서 바로 작업한다: `git switch dev` → `git pull --rebase` → 작업 · 커밋 → `git push origin dev`
+- push 가 `rejected (non-fast-forward)` 로 거절되면 다른 사람이 먼저 push 한 것이다. 3번의 `git fetch origin` → `git rebase origin/dev` 를 다시 하고 push 한다
+- `dev` 는 force push(`--force`)가 막혀 있다. 이미 dev 에 올라간 커밋은 고치지 말고 새 커밋으로 바로잡는다
+- push 뒤 GitHub 에서 **base: `main` ← compare: `dev`** 로 PR 을 연다. 이미 열린 dev → main PR 이 있으면 새 커밋이 그 PR 에 자동으로 붙는다. `feat/*` → `main` PR 은 `branch guard / dev-only` 체크가 실패해 병합할 수 없다
+- main 에 병합되면 바뀐 스택이 바로 apply 된다. PR 의 plan 코멘트에서 add · change · destroy 개수를 꼭 확인한다
+- `bootstrap/` 은 팀장 로컬 전용이라 팀원 저장소에는 없다. 만들지 않는다
