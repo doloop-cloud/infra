@@ -11,7 +11,6 @@ infra/
 │   ├── CODEOWNERS                 PR 리뷰 요청 대상(팀장, 승인은 필수 아님)
 │   ├── filters.yml                스택별 변경 감지 규칙
 │   └── workflows/
-│       ├── branch-guard.yml       main PR 은 dev 에서만
 │       ├── infra.check.yml        feat/* · dev push: quality gate 만
 │       ├── infra.plan.yml         PR(→dev, →main): quality gate → 바뀐 스택 plan + PR 코멘트 → plan-gate
 │       ├── _quality-gate.yml      fmt · validate · tflint · trivy (재사용 워크플로, 자격 증명 없음)
@@ -37,8 +36,7 @@ infra/
 ```text
 feat/<작업>  ──push──▶  dev  ──PR──▶  main
    │                    │             │
-   └ infra check        └ infra check ├ branch guard (dev 에서 온 PR 인지)
-                                      ├ infra plan: quality gate → plan → plan-gate
+   └ infra check        └ infra check ├ infra plan: quality gate → plan → plan-gate
                                       └ 체크 통과 → 팀원 누구나 병합 → infra deploy (apply)
 ```
 
@@ -149,7 +147,7 @@ Azure 스택도 state 는 S3 에 둔다. 그래서 모든 CI job 이 AWS 에 로
 
 | 브랜치 | 규칙 |
 |---|---|
-| `main` | PR 필수 · 승인 없음(팀원 누구나 병합) · 필수 체크(`dev-only`, `plan-gate`) · force push · 삭제 금지 |
+| `main` | PR 필수 · 승인 없음(팀원 누구나 병합) · 필수 체크(`plan-gate`) · force push · 삭제 금지 |
 | `dev` | force push · 삭제 금지 (바로 push 가능) |
 
 > 조직 관리자(팀장)는 ruleset 을 bypass 한다. 그 밖의 사람은 dev → main PR 의 체크가 통과해야 병합할 수 있다.
@@ -240,5 +238,5 @@ git push origin HEAD:dev
 - dev · main 은 force push(`--force`)가 막혀 있다. 이미 dev 에 올라간 커밋은 고치지 말고 새 커밋으로 바로잡는다
 - `plan-gate` 가 빨간색이면 실패한 단계(quality-gate 또는 plan)의 로그를 보고 고친 커밋을 dev 에 다시 push 한다. PR 에 자동으로 반영된다. fmt 실패는 `terraform fmt -recursive` 로 고친다
 - dev 에 올리기 전에 검사 · plan 을 미리 보고 싶으면 작업 브랜치를 push(`git push -u origin feat/...`)하고 `feat → dev` PR 을 열어도 된다(필수 아님)
-- dev → main PR 은 `feat/*` 에서 열 수 없다(`dev-only` 체크 실패)
+- main 으로의 PR 은 보통 dev 에서 연다. 출발 브랜치 제한은 없으므로(12/17 branch guard 제거) `feat/*` 에서 main 으로 바로 열지 않도록 주의한다
 - `bootstrap/` 은 팀장 로컬 전용이라 팀원 저장소에는 없다. 만들지 않는다
