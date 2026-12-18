@@ -7,3 +7,14 @@ module "network" {
   source    = "./modules/network" # 네트워크 모듈 위치
   namespace = local.namespace     # 이름 접두어 (locals.tf 의 값)
 }
+
+module "eks" {
+  source    = "./modules/eks"
+  namespace = local.namespace
+
+  # 노드 · 파드가 들어갈 private 서브넷 2개 (network 모듈 출력에서 꺼냄)
+  subnet_ids = [
+    module.network.subnet["private-2a"].id,
+    module.network.subnet["private-2c"].id,
+  ]
+}
