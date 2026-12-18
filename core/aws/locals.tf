@@ -4,7 +4,6 @@ locals {
 
   # 리소스 이름: ${local.namespace}-<종류>-<이름> (예: doloop-dr-vnet-main)
   # 하이픈을 못 쓰는 리소스(ACR · Storage Account)는 하이픈을 빼고 쓴다 (예: doloopdracr)
-  # tflint-ignore: terraform_unused_declarations
   namespace = "${local.org}-${local.project}"
 
   # DR 리전 (서울). Azure(Active)와 같은 한국에 둔다
