@@ -3,3 +3,7 @@
 output "network" {
   value = module.network
 }
+
+output "eks" {
+  value = module.eks
+}
