@@ -12,3 +12,7 @@ output "eks" {
 output "rds" {
   value = module.rds
 }
+
+output "monitoring" {
+  value = module.monitoring #모니터링 모듈 출력
+}
