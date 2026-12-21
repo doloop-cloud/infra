@@ -7,6 +7,12 @@ terraform {
       source  = "hashicorp/azurerm"
       version = "~> 5.0"
     }
+
+    # AKS Automatic 의 서비스 대역(service_cidr) 등 azurerm 리소스에 없는 설정을 넣기 위해 사용
+    azapi = {
+      source  = "Azure/azapi"
+      version = "~> 2.0"
+    }
   }
 
   # bucket · region 은 CI 가 -backend-config 로 넘긴다 (README 3. state)
@@ -23,3 +29,5 @@ terraform {
 provider "azurerm" {
   features {}
 }
+
+provider "azapi" {}

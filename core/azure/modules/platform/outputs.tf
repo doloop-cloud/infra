@@ -1,0 +1,14 @@
+# 모듈 출력 → 루트 output "platform_aks" 로 나간다
+# 예) module.platform.aks.name
+output "aks" {
+  value = {
+    id                  = azapi_resource.aks.id
+    name                = azapi_resource.aks.name
+    fqdn                = azapi_resource.aks.output.properties.fqdn
+    node_resource_group = azapi_resource.aks.output.properties.nodeResourceGroup # MC_... (AKS 가 자동 생성)
+
+    identity_id        = azurerm_user_assigned_identity.aks.id
+    kubelet_object_id  = azapi_resource.aks.output.properties.identityProfile.kubeletidentity.objectId
+    kubernetes_version = azapi_resource.aks.output.properties.currentKubernetesVersion # k8s 버전 추가
+  }
+}
