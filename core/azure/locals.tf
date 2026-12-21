@@ -12,7 +12,7 @@ locals {
   azure_location = "koreacentral"
 
   # AWS 는 provider default_tags 로 자동으로 붙는다. Azure 리소스는 tags = local.tags 를 직접 넣는다
-  # tflint-ignore: terraform_unused_declarations
+  # tflint-ignore: terraform_unused_declarations -> 주석 지우기
   tags = {
     Organization = local.org
     Project      = local.project
