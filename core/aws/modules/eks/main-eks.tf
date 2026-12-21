@@ -6,6 +6,7 @@
 resource "aws_eks_cluster" "this" {
   name     = "${local.namespace}-eks-${local.eks.name}" # doloop-dr-eks-main
   role_arn = aws_iam_role.cluster.arn
+  version  = local.eks.version
 
   # Auto Mode 에서는 기본 애드온(CoreDNS, kube-proxy, VPC CNI)을 따로 안 깐다
   bootstrap_self_managed_addons = false
@@ -70,7 +71,7 @@ resource "aws_eks_access_entry" "member" {
 resource "aws_eks_access_policy_association" "member" {
   cluster_name  = aws_eks_cluster.this.name
   principal_arn = aws_eks_access_entry.member.principal_arn
-  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy"
+  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSAdminViewPolicy"
 
   access_scope {
     type = "cluster"
