@@ -19,4 +19,9 @@ locals {
     ManagedBy    = "Terraform"
     Stack        = "core/azure"
   }
+
+  aks_network = {
+    service_cidr   = "10.8.0.0/24"
+    dns_service_ip = "10.8.0.10"
+  }
 }
