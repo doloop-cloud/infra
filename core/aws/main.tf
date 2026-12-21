@@ -18,3 +18,23 @@ module "eks" {
     module.network.subnet["private-2c"].id,
   ]
 }
+
+module "rds" {
+  source    = "./modules/rds"
+  namespace = local.namespace
+
+  vpc_id = module.network.vpc.id
+
+  # DB 전용 서브넷 2개 (인터넷 경로 없음)
+  subnet_ids = [
+    module.network.subnet["db-2a"].id,
+    module.network.subnet["db-2c"].id,
+  ]
+
+  # EKS 노드 · 파드에서만 3306 접속 허용
+  client_security_group_ids = {
+    eks = module.eks.cluster.security_group_id
+  }
+
+  # Azure 복제를 붙일 때 replication_source_cidrs 에 Azure Private Endpoint 서브넷 대역을 넣는다
+}
