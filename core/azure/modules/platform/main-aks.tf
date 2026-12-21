@@ -12,7 +12,7 @@ resource "azapi_resource" "aks" {
 
   identity {
     type         = "UserAssigned"
-    identity_ids = [azurerm_user_assigned_identity.aks.id]
+    identity_ids = [data.azurerm_user_assigned_identity.apply.id]
   }
 
   body = {
@@ -52,7 +52,4 @@ resource "azapi_resource" "aks" {
   ]
 
   tags = local.tags
-
-  # 클러스터 ID 의 네트워크 권한이 먼저 있어야 서브넷에 노드 · API 서버를 넣을 수 있다
-  depends_on = [azurerm_role_assignment.aks_network]
 }

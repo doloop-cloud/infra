@@ -8,3 +8,10 @@ data "azurerm_container_registry" "shared" {
   name                = replace("${var.namespace}acr", "-", "")
   resource_group_name = "${var.namespace}-rg-shared"
 }
+
+# bootstrap 이 만든 CI apply ID (kdt-github-action)
+# → AKS 클러스터 ID 로 그대로 쓴다. 구독 Contributor 라 VNet 권한을 따로 줄 필요가 없다
+data "azurerm_user_assigned_identity" "apply" {
+  name                = "kdt-github-action"
+  resource_group_name = "${var.namespace}-rg-bootstrap"
+}
