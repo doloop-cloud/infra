@@ -4,15 +4,14 @@
 locals {
   namespace = var.namespace
 
-  resource_group_name = var.resource_group_name
-  resource_group_id   = var.resource_group_id
-  location            = var.location
-  tags                = var.tags
+  resource_group_id = var.resource_group_id
+  location          = var.location
+  tags              = var.tags
 
   aks = {
     name = "main" # → doloop-dr-aks-main (bootstrap-argocd/azure 가 이 이름으로 찾는다)
 
-    # Microsoft 공식 예제(AKS Automatic + 자체 VNet)가 쓰는 API 버전 ="2024-03-02-preview"
+    # AKS Automatic · hostedSystemProfile · serviceCidr 를 지원하는 최신 GA API 버전
     api_version = "2026-09-01"
 
     sku_name = "Automatic"
@@ -31,9 +30,5 @@ locals {
     api_server_subnet_id  = var.api_server_subnet_id
     system_node_subnet_id = var.system_node_subnet_id
     user_node_subnet_id   = var.user_node_subnet_id
-  }
-
-  identity = {
-    name = "aks" # → doloop-dr-id-aks
   }
 }

@@ -10,14 +10,12 @@ module "network" {
 module "platform" {
   source = "./modules/platform"
 
-  namespace           = local.namespace
-  resource_group_name = azurerm_resource_group.core.name
-  resource_group_id   = azurerm_resource_group.core.id
-  location            = local.azure_location
-  tags                = local.tags
+  namespace         = local.namespace
+  resource_group_id = azurerm_resource_group.core.id
+  location          = local.azure_location
+  tags              = local.tags
 
   # network 모듈 출력
-  vnet_id               = module.network.vnet.id
   api_server_subnet_id  = module.network.apiserver_subnet.id
   system_node_subnet_id = module.network.system_subnet.id
   user_node_subnet_id   = module.network.user_subnet.id

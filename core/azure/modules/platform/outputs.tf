@@ -7,7 +7,7 @@ output "aks" {
     fqdn                = azapi_resource.aks.output.properties.fqdn
     node_resource_group = azapi_resource.aks.output.properties.nodeResourceGroup # MC_... (AKS 가 자동 생성)
 
-    identity_id        = azurerm_user_assigned_identity.aks.id
+    identity_id        = data.azurerm_user_assigned_identity.apply.id
     kubelet_object_id  = azapi_resource.aks.output.properties.identityProfile.kubeletidentity.objectId
     kubernetes_version = azapi_resource.aks.output.properties.currentKubernetesVersion # k8s 버전 추가
   }
