@@ -6,7 +6,7 @@ locals {
 
   eks = {
     name = "main" # → doloop-dr-eks-main (팀 고정 이름)
-    
+
     # Kubernetes 버전 (AKS 와 맞춤). 올리기만 가능, 내릴 수 없음
     version = "1.37"
 
