@@ -7,3 +7,8 @@ output "network" {
 output "eks" {
   value = module.eks
 }
+
+# DB 주소(rds.mysql.fqdn) · 관리자 비밀번호 시크릿 ARN. 비밀번호 값은 나오지 않는다
+output "rds" {
+  value = module.rds
+}
