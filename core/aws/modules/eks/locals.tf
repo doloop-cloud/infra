@@ -19,5 +19,7 @@ locals {
     # system          : 시스템 파드용 (CoreDNS 등)
     # general-purpose : 일반 앱 파드용 (web, was, Argo CD 등)
     node_pools = ["general-purpose", "system"]
+
+    member_role_arn = "arn:aws:iam::369992801287:role/doloop-dr-iamrole-member-readonly"
   }
 }
