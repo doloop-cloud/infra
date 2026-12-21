@@ -16,3 +16,7 @@ output "rds" {
 output "monitoring" {
   value = module.monitoring #모니터링 모듈 출력
 }
+
+output "bastion" {
+  value = module.bastion
+}
