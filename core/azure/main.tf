@@ -2,7 +2,7 @@ module "network" {
   source    = "./modules/network"
   namespace = local.namespace
 
-  resource_group_name = azurerm_resource_group.this.name
+  resource_group_name = azurerm_resource_group.core.name
   location            = local.azure_location
   tags                = local.tags
 }
@@ -11,8 +11,8 @@ module "platform" {
   source = "./modules/platform"
 
   namespace           = local.namespace
-  resource_group_name = azurerm_resource_group.this.name
-  resource_group_id   = azurerm_resource_group.this.id
+  resource_group_name = azurerm_resource_group.core.name
+  resource_group_id   = azurerm_resource_group.core.id
   location            = local.azure_location
   tags                = local.tags
 
