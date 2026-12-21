@@ -14,5 +14,8 @@ locals {
     # 클러스터 안 권한: 초기 셋업용 관리자 (임시)
     # TODO: 셋업이 끝나면 AmazonEKSViewPolicy 또는 AmazonEKSAdminViewPolicy 로 축소
     eks_access_policy = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+
+    # SSM 접속 권한을 붙일 팀원 공용 역할 (팀장이 콘솔에서 만든 역할, 정책만 여기서 관리)
+    member_role_name = "doloop-dr-iamrole-member-readonly"
   }
 }

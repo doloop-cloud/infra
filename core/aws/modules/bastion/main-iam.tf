@@ -69,3 +69,53 @@ resource "aws_eks_access_policy_association" "this" {
     type = "cluster"
   }
 }
+
+# ------------------------------------------------------------
+# 팀원 공용 역할 → bastion SSM 접속 권한
+# - 역할은 콘솔에서 만든 것, 이 인라인 정책만 Terraform 이 관리한다
+# - bastion 인스턴스 하나에만 접속 가능, 세션 종료 · 재개는 본인 세션만
+# ------------------------------------------------------------
+resource "aws_iam_role_policy" "member_ssm" {
+  name = "ssm-bastion-session"
+  role = local.bastion.member_role_name
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        # bastion 에만 세션 시작 + 기본 셸 문서 사용
+        Sid    = "StartSessionBastionOnly"
+        Effect = "Allow"
+        Action = "ssm:StartSession"
+        Resource = [
+          aws_instance.this.arn,
+          "arn:aws:ssm:*:*:document/SSM-SessionManagerRunShell",
+        ]
+      },
+      {
+        # 콘솔 · CLI 에서 bastion 을 찾고 연결 상태 확인
+        Sid    = "FindBastion"
+        Effect = "Allow"
+        Action = [
+          "ssm:DescribeSessions",
+          "ssm:GetConnectionStatus",
+          "ssm:DescribeInstanceProperties",
+          "ec2:DescribeInstances",
+        ]
+        Resource = "*"
+      },
+      {
+        # 본인이 연 세션만 종료 · 재개
+        Sid      = "OwnSessionOnly"
+        Effect   = "Allow"
+        Action   = ["ssm:TerminateSession", "ssm:ResumeSession", "ssmmessages:OpenDataChannel"]
+        Resource = "arn:aws:ssm:*:*:session/*"
+        Condition = {
+          StringEquals = {
+            "ssm:resourceTag/aws:ssmmessages:session-id" = "$${aws:userid}"
+          }
+        }
+      },
+    ]
+  })
+}
