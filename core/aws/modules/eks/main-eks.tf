@@ -56,3 +56,23 @@ resource "aws_eks_cluster" "this" {
     aws_iam_role_policy_attachment.cluster_4,
   ]
 }
+
+# ------------------------------------------------------------
+# 팀원 kubectl 접근 (조회만)
+# - access entry : 이 역할을 클러스터 사용자로 등록
+# - policy       : 등록한 역할에 View 권한 (노드 · 파드 조회, 변경 불가)
+# ------------------------------------------------------------
+resource "aws_eks_access_entry" "member" {
+  cluster_name  = aws_eks_cluster.this.name
+  principal_arn = local.eks.member_role_arn
+}
+
+resource "aws_eks_access_policy_association" "member" {
+  cluster_name  = aws_eks_cluster.this.name
+  principal_arn = aws_eks_access_entry.member.principal_arn
+  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy"
+
+  access_scope {
+    type = "cluster"
+  }
+}
