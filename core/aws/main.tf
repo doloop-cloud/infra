@@ -45,3 +45,14 @@ module "monitoring" {                #모니터링 모듈 호출
 
   eks_cluster_name = module.eks.cluster.name #모니터링 모듈에 EKS 클러스터 이름 전달
 }
+
+module "bastion" {
+  source    = "./modules/bastion"
+  namespace = local.namespace
+
+  vpc_id    = module.network.vpc.id
+  subnet_id = module.network.subnet["private-2a"].id # NAT 로 SSM · EKS API 에 나감
+
+  cluster_name = module.eks.cluster.name
+  cluster_arn  = module.eks.cluster.arn
+}
