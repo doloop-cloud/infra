@@ -7,6 +7,9 @@ locals {
   eks = {
     name = "main" # → doloop-dr-eks-main (팀 고정 이름)
 
+    # Kubernetes 버전 (AKS 와 맞춤). 올리기만 가능, 내릴 수 없음
+    version = "1.37"
+
     # Service(ClusterIP) 가 쓰는 가상 IP 대역
     # VPC(172.16.0.0/16) · Azure(10.x) 와 겹치지 않게 지정. 만든 뒤에는 못 바꿈
     service_ipv4_cidr = "172.20.0.0/16"
