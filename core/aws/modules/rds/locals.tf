@@ -40,7 +40,8 @@ locals {
       # 복제 (Azure → RDS)
       # Azure 전용 관리 테이블(mysql.__ 로 시작)은 RDS 에 없어서, 받으면 복제가 멈춘다 → 받지 않는다
       # 이름은 AWS 표기대로 하이픈을 쓴다. 값에 쉼표를 쓰면 안 된다 (쉼표는 여러 항목 구분용)
-      "replicate-wild-ignore-table" = "mysql.__%"
+      # TODO: RDS 가 이 값을 거부해서(InvalidParameterValue) 꺼 둔다. Azure 복제를 연결하기 전에 RDS 가 받는 표기를 확인해 다시 켠다
+      # "replicate-wild-ignore-table" = "mysql.__%"
       replica_parallel_workers      = "4" # 변경을 4개 스레드가 나눠 적용 (8.4 기본값과 같지만 의도를 드러내려고 적음)
       replica_preserve_commit_order = "1" # 나눠 적용해도 Azure 커밋 순서대로 완료 처리
     }
