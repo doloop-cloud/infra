@@ -38,3 +38,10 @@ module "rds" {
 
   # Azure 복제를 붙일 때 replication_source_cidrs 에 Azure Private Endpoint 서브넷 대역을 넣는다
 }
+
+module "monitoring" {                #모니터링 모듈 호출
+  source    = "./modules/monitoring" #모니터링 모듈 위치
+  namespace = local.namespace        #모니터링 모듈에 namespace 전달
+
+  eks_cluster_name = module.eks.cluster.name #모니터링 모듈에 EKS 클러스터 이름 전달
+}
