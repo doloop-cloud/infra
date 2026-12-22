@@ -25,4 +25,9 @@ resource "azurerm_key_vault" "this" {
   }
 
   tags = local.tags
+
+  # 시크릿이 든 볼트라 실수로 지우지 못하게 막는다 (지우려면 이 블록을 먼저 빼고 apply)
+  lifecycle {
+    prevent_destroy = true
+  }
 }
