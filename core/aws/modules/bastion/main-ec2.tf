@@ -104,3 +104,18 @@ resource "aws_eip" "this" {
     Name = "${local.namespace}-eip-${local.bastion.name}"
   }
 }
+
+# RDS 접속 허용: bastion → RDS 보안 그룹 3306
+#   RDS SG 는 EKS 클러스터 SG 만 허용하므로, bastion SG 를 따로 열어 준다
+resource "aws_vpc_security_group_ingress_rule" "rds_mysql" {
+  security_group_id            = data.aws_db_instance.main.vpc_security_groups[0]
+  referenced_security_group_id = aws_security_group.this.id
+  ip_protocol                  = "tcp"
+  from_port                    = 3306
+  to_port                      = 3306
+  description                  = "bastion to RDS MySQL"
+
+  tags = {
+    Name = "${local.namespace}-sgr-rds-from-${local.bastion.name}"
+  }
+}
