@@ -3,6 +3,11 @@ variable "namespace" {
   type = string
 }
 
+# Key Vault 를 넣을 리소스 그룹 (core/azure/main-rg.tf). azurerm 리소스는 이름으로 받는다
+variable "resource_group_name" {
+  type = string
+}
+
 # azapi 는 리소스 그룹을 이름이 아니라 ID(parent_id)로 받는다
 variable "resource_group_id" {
   type = string
