@@ -8,6 +8,12 @@ terraform {
       version = "~> 5.0"
     }
 
+    # mysql 모듈이 관리자 비밀번호 난수를 만든다 (ephemeral random_password)
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.7"
+    }
+
     # AKS Automatic 의 서비스 대역(service_cidr) 등 azurerm 리소스에 없는 설정을 넣기 위해 사용
     azapi = {
       source  = "Azure/azapi"
