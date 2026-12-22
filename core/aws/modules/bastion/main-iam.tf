@@ -77,7 +77,7 @@ resource "aws_eks_access_policy_association" "this" {
 # ------------------------------------------------------------
 resource "aws_iam_role_policy" "member_ssm" {
   name = "ssm-bastion-session"
-  role = local.bastion.member_role_name
+  role = aws_iam_role.member.id
 
   policy = jsonencode({
     Version = "2012-10-17"
@@ -118,4 +118,27 @@ resource "aws_iam_role_policy" "member_ssm" {
       },
     ]
   })
+}
+
+# ------------------------------------------------------------
+# 팀원 공용 역할 (콘솔에서 만든 것을 import 해서 관리)
+# - 신뢰 정책 : locals 의 member_arns 만 전환 가능
+# - 붙은 정책(ReadOnlyAccess, ssm-bastion-session)은 이 리소스가 건드리지 않는다
+# ------------------------------------------------------------
+resource "aws_iam_role" "member" {
+  name = local.bastion.member_role_name
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { AWS = local.bastion.member_arns }
+      Action    = "sts:AssumeRole"
+    }]
+  })
+
+  # 팀원 접근이 걸린 역할이라 실수로 지워지지 않게 막는다
+  lifecycle {
+    prevent_destroy = true
+  }
 }
