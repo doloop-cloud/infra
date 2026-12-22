@@ -7,7 +7,7 @@
 # 보안 그룹: SSH(22) 는 팀원 IP 만, 나가는 것은 전체
 resource "aws_security_group" "this" {
   name        = "${local.namespace}-sg-${local.bastion.name}"
-  description = "bastion: SSH from team members, egress for EKS API and package download"
+  description = "bastion: no inbound, egress for SSM, EKS API, package download"
   vpc_id      = var.vpc_id
 
   ingress {
