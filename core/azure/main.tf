@@ -25,3 +25,20 @@ module "platform" {
   service_cidr   = local.aks_network.service_cidr
   dns_service_ip = local.aks_network.dns_service_ip
 }
+
+# Active DB. 관리자 비밀번호는 모듈이 만들어 Key Vault 에 넣는다 (main-secret.tf)
+module "mysql" {
+  source    = "./modules/mysql"
+  namespace = local.namespace
+
+  resource_group_name = azurerm_resource_group.core.name
+  location            = local.azure_location
+  tags                = local.tags
+
+  # network 모듈 출력
+  vnet_id         = module.network.vnet.id
+  mysql_subnet_id = module.network.mysql_subnet.id # mysql 용으로 위임된 서브넷
+
+  # platform 모듈 출력 (관리자 비밀번호를 넣을 Key Vault)
+  key_vault_id = module.platform.key_vault.id
+}
