@@ -16,9 +16,11 @@ resource "azurerm_role_assignment" "kubelet_acr_pull" {
 # ② apply ID → 클러스터: AKS RBAC Cluster Admin
 #   bootstrap-argocd 가 같은 ID 로 kubelogin 해서 Argo CD 를 설치한다
 #   (EKS 의 access entry + AmazonEKSClusterAdminPolicy 와 같은 역할)
+#   "지금 실행 중인 ID" 가 아니라 apply ID 를 이름으로 집는다
+#   → PR plan 은 plan ID 로 돌아서, 실행 중인 ID 를 쓰면 할당을 교체하는 것처럼 보인다
 resource "azurerm_role_assignment" "apply_cluster_admin" {
   scope                = azapi_resource.aks.id
   role_definition_name = "Azure Kubernetes Service RBAC Cluster Admin"
-  principal_id         = data.azurerm_client_config.current.object_id
+  principal_id         = data.azurerm_user_assigned_identity.apply.principal_id
   principal_type       = "ServicePrincipal"
 }
