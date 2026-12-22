@@ -19,6 +19,12 @@ locals {
     # AKS 시스템 노드 (CoreDNS 등 AKS 관리 구성요소)
     system = {
       address_prefixes = ["10.0.1.0/24"]
+      # AKS Automatic 이 시스템 노드를 넣으면서 이 위임을 직접 붙인다. 코드에 없으면 Terraform 이 지우려 한다
+      delegation = {
+        name    = "aks-delegation"
+        service = "Microsoft.ContainerService/managedClusters"
+        actions = ["Microsoft.Network/virtualNetworks/subnets/join/action"]
+      }
     }
 
     # AKS 사용자 노드 (앱 파드). Overlay 라 노드만 서브넷 IP 를 쓴다
