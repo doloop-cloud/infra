@@ -14,3 +14,8 @@ data "aws_ami" "al2023" {
     values = ["x86_64"]
   }
 }
+
+# 본 DB(doloop-dr-mysql-main)의 보안 그룹을 찾기 위해 RDS 정보를 조회한다
+data "aws_db_instance" "main" {
+  db_instance_identifier = "doloop-dr-mysql-main"
+}
