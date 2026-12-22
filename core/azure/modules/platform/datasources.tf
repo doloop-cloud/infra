@@ -1,6 +1,6 @@
-# 지금 apply 하는 주체 (CI 의 apply 관리 ID)
-# → 이 주체에게 클러스터 관리자 권한을 줘서 bootstrap-argocd 가 Argo CD 를 설치할 수 있게 한다
-# → Key Vault 의 tenant_id 에도 쓴다 (main-keyvault.tf)
+# 지금 Terraform 을 실행하는 주체 (PR plan 은 plan ID, 배포는 apply ID)
+# → Key Vault 의 tenant_id 를 얻는 데만 쓴다 (main-keyvault.tf)
+#   실행하는 ID 마다 object_id 가 달라서 권한 대상으로는 쓰지 않는다
 data "azurerm_client_config" "current" {}
 
 # shared 스택이 만든 ACR (doloopdracr, doloop-dr-rg-shared)
@@ -12,6 +12,7 @@ data "azurerm_container_registry" "shared" {
 
 # bootstrap 이 만든 CI apply ID (kdt-github-action)
 # → AKS 클러스터 ID 로 그대로 쓴다. 구독 Contributor 라 VNet 권한을 따로 줄 필요가 없다
+# → 클러스터 관리자 권한을 받는 대상이다 (main-identity.tf ②)
 data "azurerm_user_assigned_identity" "apply" {
   name                = "kdt-github-action"
   resource_group_name = "${var.namespace}-rg-bootstrap"
