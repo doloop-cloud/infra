@@ -53,6 +53,13 @@ module "bastion" {
   vpc_id    = module.network.vpc.id
   subnet_id = module.network.subnet["private-2a"].id # NAT 로 SSM · EKS API 에 나감
 
-  cluster_name = module.eks.cluster.name
-  cluster_arn  = module.eks.cluster.arn
+  cluster_name              = module.eks.cluster.name
+  cluster_arn               = module.eks.cluster.arn
+  cluster_security_group_id = module.eks.cluster.security_group_id
+}
+
+# 팀장이 콘솔에서 만든 팀원 공용 역할을 Terraform 관리로 가져온다 (최초 1회)
+import {
+  to = module.bastion.aws_iam_role.member
+  id = "doloop-dr-iamrole-member-readonly"
 }

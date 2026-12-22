@@ -17,5 +17,12 @@ locals {
 
     # SSM 접속 권한을 붙일 팀원 공용 역할 (팀장이 콘솔에서 만든 역할, 정책만 여기서 관리)
     member_role_name = "doloop-dr-iamrole-member-readonly"
+
+    # 팀원 공용 역할로 전환할 수 있는 사람 (각자 aws sts get-caller-identity 의 Arn)
+    member_arns = [
+      "arn:aws:iam::796494496622:user/kdt20",
+      "arn:aws:iam::903859731938:user/kdt1",
+      "arn:aws:iam::856601641049:user/kdt10",
+    ]
   }
 }

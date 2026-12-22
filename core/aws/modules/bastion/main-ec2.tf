@@ -62,3 +62,18 @@ resource "aws_instance" "this" {
     ignore_changes = [ami]
   }
 }
+
+# EKS private endpoint 접속 허용: bastion → 클러스터 보안 그룹 443
+#   클러스터 SG 는 기본으로 자기 자신끼리만 허용하므로, bastion SG 를 따로 열어 준다
+resource "aws_vpc_security_group_ingress_rule" "eks_api" {
+  security_group_id            = var.cluster_security_group_id
+  referenced_security_group_id = aws_security_group.this.id
+  ip_protocol                  = "tcp"
+  from_port                    = 443
+  to_port                      = 443
+  description                  = "bastion to EKS private endpoint"
+
+  tags = {
+    Name = "${local.namespace}-sgr-eks-api-from-${local.bastion.name}"
+  }
+}
