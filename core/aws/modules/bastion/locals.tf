@@ -15,14 +15,12 @@ locals {
     # TODO: 셋업이 끝나면 AmazonEKSViewPolicy 또는 AmazonEKSAdminViewPolicy 로 축소
     eks_access_policy = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
 
-    # SSM 접속 권한을 붙일 팀원 공용 역할 (팀장이 콘솔에서 만든 역할, 정책만 여기서 관리)
-    member_role_name = "doloop-dr-iamrole-member-readonly"
+    # SSH 공개 키 (~/.ssh/doloop-bastion.pub 내용). 비밀 키는 절대 코드에 넣지 않는다
+    ssh_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBPPVEeXfhpv1cRvf5LHeZ9yqhYMlUhqI4uNU+2OtwQ1 doloop-dr-bastion"
 
-    # 팀원 공용 역할로 전환할 수 있는 사람 (각자 aws sts get-caller-identity 의 Arn)
-    member_arns = [
-      "arn:aws:iam::796494496622:user/kdt20",
-      "arn:aws:iam::903859731938:user/kdt1",
-      "arn:aws:iam::856601641049:user/kdt10",
+    # SSH(22) 를 허용할 IP. 팀원별 공인 IP /32. 최소 1개 이상 있어야 한다
+    ssh_allowed_cidrs = [
+      "203.234.10.108/32", # BITWS_1_2.4G
     ]
   }
 }

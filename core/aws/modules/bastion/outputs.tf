@@ -2,6 +2,7 @@ output "instance" {
   value = {
     id         = aws_instance.this.id
     private_ip = aws_instance.this.private_ip
+    public_ip  = aws_eip.this.public_ip # SSH 접속 주소
   }
 }
 
