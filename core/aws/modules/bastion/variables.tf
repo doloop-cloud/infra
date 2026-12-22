@@ -20,3 +20,9 @@ variable "cluster_name" {
 variable "cluster_arn" {
   type = string
 }
+
+
+# EKS 클러스터 보안 그룹 (private endpoint 443 을 bastion 에 열어 줄 대상)
+variable "cluster_security_group_id" {
+  type = string
+}
