@@ -1,5 +1,6 @@
 # 지금 apply 하는 주체 (CI 의 apply 관리 ID)
 # → 이 주체에게 클러스터 관리자 권한을 줘서 bootstrap-argocd 가 Argo CD 를 설치할 수 있게 한다
+# → Key Vault 의 tenant_id 에도 쓴다 (main-keyvault.tf)
 data "azurerm_client_config" "current" {}
 
 # shared 스택이 만든 ACR (doloopdracr, doloop-dr-rg-shared)
