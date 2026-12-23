@@ -83,10 +83,3 @@ resource "aws_iam_role_policy" "grafana_cloudwatch" {
   })
 }
 
-# 위 역할을 Grafana Pod(namespace · ServiceAccount)에 연결
-resource "aws_eks_pod_identity_association" "grafana" {
-  cluster_name    = var.eks_cluster_name          #Grafana 가 설치된 EKS 클러스터 이름 (Pod Identity 연결 대상)
-  namespace       = local.grafana.k8s_namespace   #Grafana가 설치된 K8s 네임스페이스
-  service_account = local.grafana.service_account #Grafana Pod 의 신분증 이름
-  role_arn        = aws_iam_role.grafana.arn      #Grafana 역할의 ARN
-}

@@ -9,3 +9,11 @@ variable "eks_cluster_name" {
   type = string
   #문자열 타입
 }
+
+
+
+# 알람을 걸 RDS 이름을 밖에서 받는다
+variable "rds_instance_id" {
+  description = "알람을 걸 RDS 이름 (예: doloop-dr-mysql-main)"
+  type        = string
+}

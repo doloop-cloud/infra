@@ -44,6 +44,7 @@ module "monitoring" {                #모니터링 모듈 호출
   namespace = local.namespace        #모니터링 모듈에 namespace 전달
 
   eks_cluster_name = module.eks.cluster.name #모니터링 모듈에 EKS 클러스터 이름 전달
+  rds_instance_id  = module.rds.mysql.name   #알람을 걸 RDS 이름 전달
 }
 
 module "bastion" {
