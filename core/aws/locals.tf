@@ -8,6 +8,9 @@ locals {
 
   # DR 리전 (서울). Azure(Active)와 같은 한국에 둔다
   aws_region = "ap-northeast-2"
+  # RDS 알람을 받을 이메일 (공개 저장소라 팀 공용 주소를 쓴다)
+  alert_email = "gksthf6424@naver.com"
+  #---------------수정----------------------------
 
   # AWS 는 provider default_tags 로 자동으로 붙는다. Azure 리소스는 tags = local.tags 를 직접 넣는다
   tags = {
@@ -17,3 +20,4 @@ locals {
     Stack        = "core/aws"
   }
 }
+
