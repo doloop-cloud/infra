@@ -32,8 +32,8 @@ provider "azurerm" {
 # apply 관리 ID(kdt-github-action)에 Azure Kubernetes Service RBAC Cluster Admin 이 있어야 한다 → core/azure 에서 할당
 provider "helm" {
   kubernetes = {
-    host                   = data.azurerm_kubernetes_cluster.this.kube_config[0].host
-    cluster_ca_certificate = base64decode(data.azurerm_kubernetes_cluster.this.kube_config[0].cluster_ca_certificate)
+    host                   = data.azurerm_kubernetes_automatic_cluster.this.kube_config[0].host
+    cluster_ca_certificate = base64decode(data.azurerm_kubernetes_automatic_cluster.this.kube_config[0].cluster_ca_certificate)
 
     exec = {
       api_version = "client.authentication.k8s.io/v1beta1"
