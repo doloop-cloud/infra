@@ -145,3 +145,10 @@ resource "aws_db_event_subscription" "rds" {
     Name = "${local.namespace}-rds-event"
   }
 }
+
+# 알림을 받을 이메일. 만들면 확인 메일이 가고, 받은 사람이 Confirm 을 눌러야 알림이 온다
+resource "aws_sns_topic_subscription" "email" {
+  topic_arn = aws_sns_topic.alarm.arn
+  protocol  = "email"
+  endpoint  = var.alert_email
+}
