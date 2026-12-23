@@ -40,6 +40,21 @@ resource "azapi_resource" "aks" {
         serviceCidr  = local.aks.service_cidr
         dnsServiceIP = local.aks.dns_service_ip
       }
+
+      # 외부 노출: App Routing Gateway API (k8s 저장소의 Gateway · HTTPRoute 를 처리한다)
+      # GatewayClass approuting-istio 를 AKS 가 만들고 관리한다
+      ingressProfile = {
+        gatewayAPI = {
+          installation = "Standard" # Gateway · HTTPRoute 리소스 종류(CRD)를 설치한다
+        }
+        webAppRouting = {
+          gatewayAPIImplementations = {
+            appRoutingIstio = {
+              mode = "Enabled" # 요청을 실제로 나눠 주는 컨트롤러를 켠다
+            }
+          }
+        }
+      }
     }
   }
 
