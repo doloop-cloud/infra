@@ -1,5 +1,4 @@
 locals {
-  namespace    = var.namespace
   tags         = var.tags
   key_vault_id = var.key_vault_id
 
@@ -14,6 +13,6 @@ locals {
   # 시크릿 이름 → doloop-dr-mysql-main-app (AWS Secrets Manager 도 같은 이름을 쓴다. 비밀번호만 다르다)
   # 값 형식: {"username": "...", "password": "..."}
   secret = {
-    name = "${local.namespace}-mysql-${var.mysql_name}-app"
+    name = "${var.mysql_name}-app"
   }
 }

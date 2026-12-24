@@ -1,5 +1,4 @@
 locals {
-  namespace    = var.namespace
   tags         = var.tags
   key_vault_id = var.key_vault_id
 
@@ -12,6 +11,6 @@ locals {
 
   # 두 금고에 같은 이름으로 넣는다 → doloop-dr-mysql-main-repl
   secret = {
-    name = "${local.namespace}-mysql-${var.mysql_name}-repl"
+    name = "${var.mysql_name}-repl"
   }
 }

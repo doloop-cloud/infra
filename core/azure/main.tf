@@ -46,9 +46,8 @@ module "mysql" {
 # 앱(was) 전용 DB 계정 비밀번호를 Key Vault 에 넣는다. RDS 용은 다른 값이고 core/aws 가 만든다
 # DB 안에 계정을 등록하는 일은 k8s 저장소의 Job(addon/db-account/azure)이 한다
 module "db_app_account" {
-  source    = "./modules/db-app-account"
-  namespace = local.namespace
-  tags      = local.tags
+  source = "./modules/db-app-account"
+  tags   = local.tags
 
   key_vault_id = module.platform.key_vault.id
   mysql_name   = module.mysql.mysql.name # → 시크릿 이름 doloop-dr-mysql-main-app
@@ -56,9 +55,8 @@ module "db_app_account" {
 
 # 복제 전용 DB 계정 비밀번호. RDS 가 Azure MySQL 에 로그인할 때 쓰므로 Key Vault 와 AWS Secrets Manager 양쪽에 넣는다
 module "db_repl_account" {
-  source    = "./modules/db-repl-account"
-  namespace = local.namespace
-  tags      = local.tags
+  source = "./modules/db-repl-account"
+  tags   = local.tags
 
   key_vault_id = module.platform.key_vault.id
   mysql_name   = module.mysql.mysql.name # → 시크릿 이름 doloop-dr-mysql-main-repl
