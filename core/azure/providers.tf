@@ -14,6 +14,13 @@ terraform {
       version = "~> 3.7"
     }
 
+    # db-repl-account 모듈이 복제 계정 비밀번호를 AWS Secrets Manager 에도 넣는다 (RDS 쪽이 읽는다)
+    # CI 는 state(S3) 때문에 모든 스택에서 AWS 에 로그인해 있다 (_terraform.yml)
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 6.0"
+    }
+
     # AKS Automatic 의 서비스 대역(service_cidr) 등 azurerm 리소스에 없는 설정을 넣기 위해 사용
     azapi = {
       source  = "Azure/azapi"
@@ -37,3 +44,12 @@ provider "azurerm" {
 }
 
 provider "azapi" {}
+
+# AWS 리소스는 db-repl-account 모듈의 Secrets Manager 시크릿뿐이다
+provider "aws" {
+  region = "ap-northeast-2"
+
+  default_tags {
+    tags = local.tags
+  }
+}
