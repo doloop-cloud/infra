@@ -83,3 +83,46 @@ resource "aws_iam_role_policy" "grafana_cloudwatch" {
   })
 }
 
+# ------------------------------------------------------------
+# YACE(EKS) 전용 IAM 역할
+# - CloudWatch 의 RDS 메트릭을 읽어 Prometheus 로 넘긴다 (읽기 전용)
+# ------------------------------------------------------------
+resource "aws_iam_role" "yace" {
+  name = "${local.namespace}-iamrole-yace-eks"
+
+  # EKS Pod Identity 가 이 역할을 맡아 Pod 에 임시 자격 증명을 넘겨 줄 수 있게 허용
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "pods.eks.amazonaws.com" }
+      Action    = ["sts:AssumeRole", "sts:TagSession"]
+    }]
+  })
+
+  tags = {
+    Name = "${local.namespace}-iamrole-yace-eks"
+  }
+}
+
+# YACE 가 쓰는 읽기 권한: 태그로 RDS 를 찾고, 메트릭을 읽는다
+resource "aws_iam_role_policy" "yace_cloudwatch" {
+  name = "cloudwatch-read"
+  role = aws_iam_role.yace.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      # CloudWatch 메트릭 API 와 태그 조회는 리소스 단위로 좁힐 수 없어 * 를 쓴다
+      Sid    = "ReadMetrics"
+      Effect = "Allow"
+      Action = [
+        "cloudwatch:GetMetricData",
+        "cloudwatch:GetMetricStatistics",
+        "cloudwatch:ListMetrics",
+        "tag:GetResources",
+      ]
+      Resource = "*"
+    }]
+  })
+}

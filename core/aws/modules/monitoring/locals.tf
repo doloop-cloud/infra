@@ -133,4 +133,9 @@ locals {
       threshold   = 20
     }
   }
+
+  yace = {
+    k8s_namespace   = "monitoring"
+    service_account = "yace"
+  }
 }
