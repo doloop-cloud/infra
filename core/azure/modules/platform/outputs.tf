@@ -10,6 +10,9 @@ output "aks" {
     identity_id        = data.azurerm_user_assigned_identity.apply.id
     kubelet_object_id  = azapi_resource.aks.output.properties.identityProfile.kubeletidentity.objectId
     kubernetes_version = azapi_resource.aks.output.properties.currentKubernetesVersion # k8s 버전 추가
+
+    # 파드 토큰을 발급하는 주소. 공개 정보라 output 으로 내보내도 된다 (워크로드 ID 페더레이션에 쓴다)
+    oidc_issuer_url = azapi_resource.aks.output.properties.oidcIssuerProfile.issuerURL
   }
 }
 
