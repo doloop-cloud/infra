@@ -5,6 +5,7 @@ locals {
   subnet_ids                = var.subnet_ids
   client_security_group_ids = var.client_security_group_ids
   replication_source_cidrs  = var.replication_source_cidrs
+  failback_client_cidrs     = var.failback_client_cidrs
 
   mysql = {
     name = "main"
