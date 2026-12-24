@@ -121,8 +121,9 @@ resource "aws_iam_role_policy" "yace_cloudwatch" {
         "cloudwatch:GetMetricStatistics",
         "cloudwatch:ListMetrics",
         "tag:GetResources",
+        "iam:ListAccountAliases", # 수치에 계정 별칭을 붙일 때 쓴다 (없으면 5분마다 경고 로그)
       ]
       Resource = "*"
     }]
   })
-}
+}  
