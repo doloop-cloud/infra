@@ -63,8 +63,7 @@ resource "azapi_resource" "aks" {
     "properties.fqdn",
     "properties.nodeResourceGroup",
     "properties.identityProfile.kubeletidentity.objectId",
-    "properties.currentKubernetesVersion",    # ← k8s 버전 추가
-    "properties.oidcIssuerProfile.issuerURL", # External Secrets 워크로드 ID 가 믿을 토큰 발급자 주소 (core/azure/modules/external-secrets)
+    "properties.currentKubernetesVersion", # ← k8s 버전 추가
   ]
 
   tags = local.tags

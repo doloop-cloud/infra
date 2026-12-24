@@ -17,3 +17,12 @@ data "azurerm_user_assigned_identity" "apply" {
   name                = "kdt-github-action"
   resource_group_name = "${var.namespace}-rg-bootstrap"
 }
+
+# AKS 가 파드 토큰을 발급하는 주소 (External Secrets 워크로드 ID 가 믿을 발급자)
+# main-aks.tf 의 response_export_values 에 넣지 않고 따로 조회한다
+# → 거기를 바꾸면 Terraform 이 AKS 전체를 다시 업데이트하고(20~30분), kubelet 의 AcrPull 도 지웠다가 다시 만든다
+data "azapi_resource" "aks_oidc" {
+  type                   = azapi_resource.aks.type
+  resource_id            = azapi_resource.aks.id
+  response_export_values = ["properties.oidcIssuerProfile.issuerURL"]
+}
