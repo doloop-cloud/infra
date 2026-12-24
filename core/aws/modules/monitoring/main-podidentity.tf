@@ -11,3 +11,11 @@ resource "aws_eks_pod_identity_association" "grafana" {
   service_account = local.grafana.service_account #Grafana Pod 의 신분증 이름
   role_arn        = aws_iam_role.grafana.arn      #Grafana 역할의 ARN
 }
+
+# YACE 역할을 YACE Pod(namespace · ServiceAccount)에 연결
+resource "aws_eks_pod_identity_association" "yace" {
+  cluster_name    = var.eks_cluster_name
+  namespace       = local.yace.k8s_namespace
+  service_account = local.yace.service_account
+  role_arn        = aws_iam_role.yace.arn
+}
