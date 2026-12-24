@@ -42,3 +42,37 @@ module "mysql" {
   # platform 모듈 출력 (관리자 비밀번호를 넣을 Key Vault)
   key_vault_id = module.platform.key_vault.id
 }
+
+# 앱(was) 전용 DB 계정 비밀번호를 Key Vault 에 넣는다. RDS 용은 다른 값이고 core/aws 가 만든다
+# DB 안에 계정을 등록하는 일은 k8s 저장소의 Job(addon/db-account/azure)이 한다
+module "db_app_account" {
+  source    = "./modules/db-app-account"
+  namespace = local.namespace
+  tags      = local.tags
+
+  key_vault_id = module.platform.key_vault.id
+  mysql_name   = module.mysql.mysql.name # → 시크릿 이름 doloop-dr-mysql-main-app
+}
+
+# 복제 전용 DB 계정 비밀번호. RDS 가 Azure MySQL 에 로그인할 때 쓰므로 Key Vault 와 AWS Secrets Manager 양쪽에 넣는다
+module "db_repl_account" {
+  source    = "./modules/db-repl-account"
+  namespace = local.namespace
+  tags      = local.tags
+
+  key_vault_id = module.platform.key_vault.id
+  mysql_name   = module.mysql.mysql.name # → 시크릿 이름 doloop-dr-mysql-main-repl
+}
+
+# AKS 안의 External Secrets 가 Key Vault 를 읽을 신원 (워크로드 ID). 프로그램 설치는 k8s 저장소(argocd/azure/external-secrets.yaml)
+module "external_secrets" {
+  source    = "./modules/external-secrets"
+  namespace = local.namespace
+
+  resource_group_name = azurerm_resource_group.core.name
+  location            = local.azure_location
+  tags                = local.tags
+
+  # platform 모듈 출력 (AKS 가 파드 토큰을 발급하는 주소)
+  oidc_issuer_url = module.platform.aks.oidc_issuer_url
+}

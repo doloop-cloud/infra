@@ -9,3 +9,14 @@ output "platform_aks" {
 output "platform_keyvault" {
   value = module.platform.key_vault
 }
+
+# k8s 저장소에 넣을 값
+#   argocd/azure/external-secrets.yaml : azure.workload.identity/client-id = external_secrets.client_id
+output "external_secrets" {
+  value = module.external_secrets.identity
+}
+
+# 앱 DB 계정 시크릿 이름 (Key Vault). 값은 내보내지 않는다
+output "db_app_account" {
+  value = module.db_app_account.secret
+}
