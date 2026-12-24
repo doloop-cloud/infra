@@ -5,6 +5,14 @@ locals {
   location            = var.location
   tags                = var.tags
 
+  # AWS RDS 와의 복제 통신을 제어하는 MySQL 전용 NSG 설정
+  aws_replication = var.aws_replication
+
+  mysql_nsg = {
+    name = "${local.namespace}-nsg-mysql"
+    port = "3306"
+  }
+
   vnet = {
     name          = "main"
     address_space = ["10.0.0.0/16"]

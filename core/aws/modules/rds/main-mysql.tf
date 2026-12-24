@@ -96,6 +96,19 @@ resource "aws_vpc_security_group_egress_rule" "replication_source" {
   to_port           = 3306
 }
 
+# Failback 시 Azure MySQL 이 RDS 에 접속하여 Binlog 를 가져온다
+# 평상시에는 허용 대역이 비어 있어 인바운드 규칙을 생성하지 않는다
+resource "aws_vpc_security_group_ingress_rule" "failback" {
+  for_each = local.failback_client_cidrs
+
+  security_group_id = aws_security_group.this.id
+  description       = "MySQL failback replication from Azure"
+  cidr_ipv4         = each.value
+  ip_protocol       = "tcp"
+  from_port         = local.mysql.port
+  to_port           = local.mysql.port
+}
+
 #
 # Log
 #

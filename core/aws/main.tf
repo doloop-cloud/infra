@@ -36,7 +36,13 @@ module "rds" {
     eks = module.eks.cluster.security_group_id
   }
 
-  # Azure 복제를 붙일 때 replication_source_cidrs 에 Azure Private Endpoint 서브넷 대역을 넣는다
+  # RDS 가 VPN 을 통해 Azure MySQL 에 접속하여 Binlog 를 가져온다
+  # Azure MySQL Flexible Server 의 위임 서브넷 대역
+  replication_source_cidrs = ["10.0.4.0/24"]
+
+  # Failback 시 Azure MySQL 의 RDS 접속을 허용한다
+  # 역방향 복제 전 ["10.0.4.0/24"] 로 변경한다
+  failback_client_cidrs = []
 }
 
 module "monitoring" {                #모니터링 모듈 호출

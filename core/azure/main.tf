@@ -5,6 +5,20 @@ module "network" {
   resource_group_name = azurerm_resource_group.core.name
   location            = local.azure_location
   tags                = local.tags
+
+  # VPN 을 통한 Azure MySQL 과 AWS RDS 간 Binlog 복제
+  aws_replication = {
+    vpc_cidr = "172.16.0.0/16"
+
+    # RDS 가 사용하는 DB 전용 서브넷 (2a, 2c)
+    db_subnet_cidrs = [
+      "172.16.48.0/24",
+      "172.16.49.0/24",
+    ]
+
+    # AWS RDS 에서 Azure MySQL 로 역방향 복제할 때 활성화한다
+    failback_enabled = false
+  }
 }
 
 module "platform" {
