@@ -22,8 +22,10 @@ infra/
 ├── core/
 │   ├── azure/                     ③ VNet · AKS Automatic · MySQL · Key Vault · Traffic Manager · DNS
 │   │   └── modules/               core/azure 가 쓰는 모듈
-│   └── aws/                       ③ VPC · EKS Auto Mode · RDS · NAT · Secrets Manager
-│       └── modules/               core/aws 가 쓰는 모듈
+│   ├── aws/                       ③ VPC · EKS Auto Mode · RDS · NAT · Secrets Manager
+│   │   └── modules/               core/aws 가 쓰는 모듈
+│   └── vpn/                       ④ Azure-AWS Site-to-Site VPN · BGP (수동 배포)
+│       └── modules/               Azure · AWS VPN 및 터널 연결 모듈
 ├── bootstrap-argocd/
 │   ├── azure/                     ④ AKS 에 Argo CD(Helm 차트) + root Application (site: azure)
 │   └── aws/                       ④ EKS 에 Argo CD(Helm 차트) + root Application (site: aws)
@@ -48,8 +50,8 @@ feat/<작업>  ──push──▶  dev  ──PR──▶  main
 |---|---|---|---|
 | `feat/**` · `dev` push | infra check | 없음 | fmt · validate · tflint · trivy |
 | PR feat → dev, dev → main | infra plan | environment `plan` (읽기 전용) | quality gate → 바뀐 스택만 plan, PR 코멘트 갱신 → plan-gate |
-| main push(병합) | infra deploy | environment `apply` (main 만) | 바뀐 스택을 의존 순서대로 plan → apply |
-| 수동 | infra deploy | environment `apply` | 고른 스택 하나 또는 전체 apply |
+| main push(병합) | infra deploy | environment `apply` (main 만) | 바뀐 스택을 의존 순서대로 plan → apply (core/vpn 제외) |
+| 수동 | infra deploy | environment `apply` | 고른 스택 하나 또는 전체 apply (all 에서 core/vpn 제외) |
 
 apply 순서와 변경 감지(`.github/filters.yml`):
 
@@ -59,10 +61,24 @@ apply 순서와 변경 감지(`.github/filters.yml`):
 | shared | `shared/**` | global |
 | core/azure | `core/azure/**` (모듈 `core/azure/modules` 포함) | shared |
 | core/aws | `core/aws/**` (모듈 `core/aws/modules` 포함) | shared |
+| core/vpn | `core/vpn/**` (모듈 `core/vpn/modules` 포함) | core/azure · core/aws (수동 배포 전용) |
 | bootstrap-argocd/azure | `bootstrap-argocd/azure/**` | core/azure (AKS 가 없으면 건너뜀) |
 | bootstrap-argocd/aws | `bootstrap-argocd/aws/**` | core/aws (EKS 가 없으면 건너뜀) |
 
 앞 단계가 바뀌지 않았으면 건너뛰고 다음 단계를 진행한다. 앞 단계가 실패하면 뒤 단계는 실행하지 않는다.
+
+### VPN 수동 배포
+
+`core/vpn` 은 Azure 와 AWS 간 사설 네트워크 통신 및 DB 복제를 위한 스택이다.
+
+VPN Gateway 의 비용 관리를 위해 main 자동 배포와 수동 `all` 실행 대상에서 제외한다.
+
+- VPN 관련 변경이 감지된 PR 에서는 Terraform Plan 을 자동으로 수행한다.
+- Azure Resource Group · VNet 및 AWS VPC · DB Route Table 이 먼저 생성되어 있어야 한다.
+- 배포는 GitHub Actions → infra deploy → Run workflow 에서 `main` 브랜치와 `core/vpn` 을 선택한다.
+- 배포 후 VPN 리소스는 계속 유지되며 비용이 발생한다.
+
+상세 구성 및 검증 방법은 [VPN README](core/vpn/README.md)를 참고한다.
 
 ## 3. state
 
@@ -91,10 +107,16 @@ terraform init -backend-config="bucket=<TFSTATE_BUCKET>" -backend-config="region
 | global | `global/terraform.tfstate` |
 | shared | `shared/terraform.tfstate` |
 | core/azure · core/aws | `core/azure/terraform.tfstate` · `core/aws/terraform.tfstate` |
+| core/vpn | `core/vpn/terraform.tfstate` |
 | bootstrap-argocd/azure · aws | `bootstrap-argocd/azure/terraform.tfstate` · `bootstrap-argocd/aws/terraform.tfstate` |
 
 Azure 스택도 state 는 S3 에 둔다. 그래서 모든 CI job 이 AWS 에 로그인하고, Azure 에는 azurerm provider 를 쓰는 스택(모듈 포함)만 로그인한다.
 `core/aws` · `bootstrap-argocd/aws` 같은 AWS 전용 스택은 Azure 장애나 권한 문제와 상관없이 plan · apply 된다.
+
+`core/vpn` 은 기존 Azure VNet 과 AWS VPC 를 Data Source 로 조회한다.
+양쪽 VPN 리소스의 의존 관계를 하나의 스택에서 관리하며 별도의 State 를 사용한다.
+
+VPN 터널의 PSK 가 State 에 저장될 수 있으므로 State 파일을 Git 에 올리거나 외부에 공유하지 않는다.
 
 ## 4. CI 자격 증명 (OIDC)
 
