@@ -18,17 +18,19 @@ resource "aws_vpn_connection" "this" {
   # Tunnel 1
   #
 
-  tunnel1_inside_cidr    = local.tunnel_inside_cidrs[each.key][0]
-  tunnel1_ike_versions   = local.aws_vpn.ike_versions
-  tunnel1_startup_action = local.tunnel.startup_action
+  tunnel1_inside_cidr        = local.tunnel_inside_cidrs[each.key][0]
+  tunnel1_ike_versions       = local.aws_vpn.ike_versions
+  tunnel1_startup_action     = local.tunnel.startup_action
+  tunnel1_dpd_timeout_action = local.tunnel.dpd_timeout_action
 
   #
   # Tunnel 2
   #
 
-  tunnel2_inside_cidr    = local.tunnel_inside_cidrs[each.key][1]
-  tunnel2_ike_versions   = local.aws_vpn.ike_versions
-  tunnel2_startup_action = local.tunnel.startup_action
+  tunnel2_inside_cidr        = local.tunnel_inside_cidrs[each.key][1]
+  tunnel2_ike_versions       = local.aws_vpn.ike_versions
+  tunnel2_startup_action     = local.tunnel.startup_action
+  tunnel2_dpd_timeout_action = local.tunnel.dpd_timeout_action
 
   # PSK 는 AWS 가 터널별로 자동 생성한다
   # 생성된 PSK 는 Azure VPN Connection 에 전달한다
