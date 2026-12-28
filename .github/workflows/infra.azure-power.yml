@@ -1,0 +1,69 @@
+name: infra azure power
+
+# 작업하지 않는 시간에 Azure 비용을 줄이려고 MySQL 과 AKS 사용자 노드를 끄고 켠다
+# 예약 실행은 없다. Actions → infra azure power → Run workflow 에서 직접 고른다
+#
+#   status  지금 상태만 본다 (아무것도 바꾸지 않는다)
+#   stop    Argo CD → 앱 → MySQL 순서로 끈다. 빈 노드는 AKS 가 지운다
+#   start   MySQL → 앱 → Argo CD 순서로 켠다. 노드는 AKS 가 다시 띄운다
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "할 일"
+        type: choice
+        default: status
+        options:
+          - status
+          - stop
+          - start
+
+run-name: "azure ${{ inputs.action }}"
+
+permissions:
+  id-token: write
+  contents: read
+
+# 끄는 중에 켜지 않게 한 번에 하나씩 실행한다
+concurrency:
+  group: infra-azure-power
+  cancel-in-progress: false
+
+jobs:
+  power:
+    name: ${{ inputs.action }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # AKS 관리자 권한이 있는 ID 를 쓴다 (main 브랜치에서만 실행된다)
+    environment: apply
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Azure Login (OIDC)
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Setup kubelogin
+        uses: azure/use-kubelogin@v1
+        with:
+          kubelogin-version: v0.2.23
+
+      - name: Connect AKS
+        env:
+          AKS_CLUSTER_NAME: ${{ vars.AKS_CLUSTER_NAME }}
+          AKS_RESOURCE_GROUP: ${{ vars.AKS_RESOURCE_GROUP }}
+        run: |
+          az aks get-credentials -n "$AKS_CLUSTER_NAME" -g "$AKS_RESOURCE_GROUP" --overwrite-existing
+          kubelogin convert-kubeconfig -l azurecli
+
+      - name: Run
+        env:
+          ACTION: ${{ inputs.action }}
+          AKS_RESOURCE_GROUP: ${{ vars.AKS_RESOURCE_GROUP }}
+          MYSQL_SERVER: doloop-dr-mysql-main # core/azure/modules/mysql 이 만드는 서버
+        run: bash .github/scripts/azure-power.sh "$ACTION"
