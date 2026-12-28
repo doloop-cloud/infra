@@ -42,6 +42,11 @@ locals {
     collation = "utf8mb4_0900_ai_ci" # 정렬 방식
   }
 
+  # dev-petclinic 전용 DB. 같은 서버를 쓰되 운영 DB(schedule)와 데이터를 나눈다. 문자셋 · 정렬은 운영과 같다
+  database_dev = {
+    name = "schedule_dev"
+  }
+
   private_dns = {
     name = "mysql" # → doloop-dr-dnslink-mysql
 

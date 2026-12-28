@@ -7,6 +7,7 @@ name: infra deploy
 #
 # 앞 단계가 바뀌지 않았으면(skipped) 건너뛰고 다음 단계를 진행한다. 앞 단계가 실패하면 멈춘다
 # 수동 실행(workflow_dispatch)은 고른 스택 하나 또는 전체를 apply 한다
+# core/vpn 은 비용 관리를 위해 자동 배포 및 all 에서 제외하고 직접 선택한 경우에만 배포한다
 on:
   push:
     branches: [main]
@@ -22,6 +23,7 @@ on:
           - shared
           - core/azure
           - core/aws
+          - core/vpn
           - bootstrap-argocd/azure
           - bootstrap-argocd/aws
 
@@ -43,6 +45,7 @@ jobs:
       shared: ${{ steps.pick.outputs.shared }}
       core-azure: ${{ steps.pick.outputs.core-azure }}
       core-aws: ${{ steps.pick.outputs.core-aws }}
+      core-vpn: ${{ steps.pick.outputs.core-vpn }}
       argocd-azure: ${{ steps.pick.outputs.argocd-azure }}
       argocd-aws: ${{ steps.pick.outputs.argocd-aws }}
     steps:
@@ -66,6 +69,7 @@ jobs:
           declare -A path=(
             [global]=global [shared]=shared
             [core-azure]=core/azure [core-aws]=core/aws
+            [core-vpn]=core/vpn
             [argocd-azure]=bootstrap-argocd/azure [argocd-aws]=bootstrap-argocd/aws
           )
           for key in "${!path[@]}"; do
@@ -103,6 +107,23 @@ jobs:
     if: ${{ !failure() && !cancelled() && needs.changes.outputs.core-aws == 'true' }}
     uses: ./.github/workflows/_terraform.yml
     with: { stack: core/aws, mode: apply }
+    secrets: inherit
+
+  # VPN 은 기존 Azure VNet 과 AWS VPC 를 사용하므로 양쪽 인프라가 먼저 준비되어야 한다
+  # 비용 관리를 위해 main 에서 core/vpn 을 직접 선택한 경우에만 배포한다
+  core-vpn:
+    needs: [changes, core-azure, core-aws]
+    if: >-
+      ${{
+        !failure() &&
+        !cancelled() &&
+        needs.changes.outputs.core-vpn == 'true' &&
+        github.event_name == 'workflow_dispatch' &&
+        github.ref == 'refs/heads/main' &&
+        inputs.stack == 'core/vpn'
+      }}
+    uses: ./.github/workflows/_terraform.yml
+    with: { stack: core/vpn, mode: apply }
     secrets: inherit
 
   # 클러스터가 준비된 뒤 Argo CD 와 root Application 을 설치한다

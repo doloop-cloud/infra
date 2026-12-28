@@ -12,3 +12,15 @@ variable "key_vault_id" {
 variable "mysql_name" {
   type = string
 }
+
+# DB 계정 이름. 운영과 dev 가 서로 다른 계정을 쓴다
+variable "username" {
+  type    = string
+  default = "petclinic"
+}
+
+# 시크릿 이름의 끝부분 (app → doloop-dr-mysql-main-app, app-dev → doloop-dr-mysql-main-app-dev)
+variable "secret_suffix" {
+  type    = string
+  default = "app"
+}

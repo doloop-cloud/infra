@@ -15,6 +15,12 @@ output "database" {
   }
 }
 
+output "database_dev" {
+  value = {
+    name = azurerm_mysql_flexible_database.dev.name
+  }
+}
+
 output "private_dns_zone" {
   value = {
     id   = azurerm_private_dns_zone.this.id

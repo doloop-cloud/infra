@@ -10,11 +10,13 @@ infra/
 ├── .github/
 │   ├── CODEOWNERS                 PR 리뷰 요청 대상(goungbast251 · MuAn0114, 승인은 필수 아님)
 │   ├── filters.yml                스택별 변경 감지 규칙
+│   ├── scripts/azure-power.sh     Azure 끄기 · 켜기 (infra.azure-power.yml 이 실행)
 │   └── workflows/
 │       ├── infra.check.yml        feat/* · dev push: quality gate 만
 │       ├── infra.plan.yml         PR(→dev, →main): quality gate → 바뀐 스택 plan + PR 코멘트 → plan-gate
 │       ├── _quality-gate.yml      fmt · validate · tflint · trivy (재사용 워크플로, 자격 증명 없음)
 │       ├── infra.deploy.yml       main 병합: 바뀐 스택을 순서대로 apply
+│       ├── infra.azure-power.yml  수동: 작업 시간 외에 Azure MySQL · 노드 끄기/켜기
 │       └── _terraform.yml         스택 하나 plan/apply (재사용 워크플로)
 ├── bootstrap/                     ⓪ 팀장 로컬 전용, .gitignore: state 버킷 · OIDC provider · CI 가 쓸 OIDC 역할 · 관리 ID(apply)
 ├── global/                        ① OIDC: plan 용 · 이미지 push 용 역할/관리 ID
@@ -22,8 +24,10 @@ infra/
 ├── core/
 │   ├── azure/                     ③ VNet · AKS Automatic · MySQL · Key Vault · Traffic Manager · DNS
 │   │   └── modules/               core/azure 가 쓰는 모듈
-│   └── aws/                       ③ VPC · EKS Auto Mode · RDS · NAT · Secrets Manager
-│       └── modules/               core/aws 가 쓰는 모듈
+│   ├── aws/                       ③ VPC · EKS Auto Mode · RDS · NAT · Secrets Manager
+│   │   └── modules/               core/aws 가 쓰는 모듈
+│   └── vpn/                       ④ Azure-AWS Site-to-Site VPN · BGP (수동 배포)
+│       └── modules/               Azure · AWS VPN 및 터널 연결 모듈
 ├── bootstrap-argocd/
 │   ├── azure/                     ④ AKS 에 Argo CD(Helm 차트) + root Application (site: azure)
 │   └── aws/                       ④ EKS 에 Argo CD(Helm 차트) + root Application (site: aws)
@@ -48,8 +52,9 @@ feat/<작업>  ──push──▶  dev  ──PR──▶  main
 |---|---|---|---|
 | `feat/**` · `dev` push | infra check | 없음 | fmt · validate · tflint · trivy |
 | PR feat → dev, dev → main | infra plan | environment `plan` (읽기 전용) | quality gate → 바뀐 스택만 plan, PR 코멘트 갱신 → plan-gate |
-| main push(병합) | infra deploy | environment `apply` (main 만) | 바뀐 스택을 의존 순서대로 plan → apply |
-| 수동 | infra deploy | environment `apply` | 고른 스택 하나 또는 전체 apply |
+| main push(병합) | infra deploy | environment `apply` (main 만) | 바뀐 스택을 의존 순서대로 plan → apply (core/vpn 제외) |
+| 수동 | infra deploy | environment `apply` | 고른 스택 하나 또는 전체 apply (all 에서 core/vpn 제외) |
+| 수동 | infra azure power | environment `apply` | Azure MySQL · AKS 노드 끄기/켜기 (`status` · `stop` · `start`) |
 
 apply 순서와 변경 감지(`.github/filters.yml`):
 
@@ -59,10 +64,44 @@ apply 순서와 변경 감지(`.github/filters.yml`):
 | shared | `shared/**` | global |
 | core/azure | `core/azure/**` (모듈 `core/azure/modules` 포함) | shared |
 | core/aws | `core/aws/**` (모듈 `core/aws/modules` 포함) | shared |
+| core/vpn | `core/vpn/**` (모듈 `core/vpn/modules` 포함) | core/azure · core/aws (수동 배포 전용) |
 | bootstrap-argocd/azure | `bootstrap-argocd/azure/**` | core/azure (AKS 가 없으면 건너뜀) |
 | bootstrap-argocd/aws | `bootstrap-argocd/aws/**` | core/aws (EKS 가 없으면 건너뜀) |
 
 앞 단계가 바뀌지 않았으면 건너뛰고 다음 단계를 진행한다. 앞 단계가 실패하면 뒤 단계는 실행하지 않는다.
+
+### VPN 수동 배포
+
+`core/vpn` 은 Azure 와 AWS 간 사설 네트워크 통신 및 DB 복제를 위한 스택이다.
+
+VPN Gateway 의 비용 관리를 위해 main 자동 배포와 수동 `all` 실행 대상에서 제외한다.
+
+- VPN 관련 변경이 감지된 PR 에서는 Terraform Plan 을 자동으로 수행한다.
+- Azure Resource Group · VNet 및 AWS VPC · DB Route Table 이 먼저 생성되어 있어야 한다.
+- 배포는 GitHub Actions → infra deploy → Run workflow 에서 `main` 브랜치와 `core/vpn` 을 선택한다.
+- 배포 후 VPN 리소스는 계속 유지되며 비용이 발생한다.
+
+상세 구성 및 검증 방법은 [VPN README](core/vpn/README.md)를 참고한다.
+
+### Azure 끄기 · 켜기 (비용 절감)
+
+작업하지 않는 시간에는 Azure MySQL 과 AKS 사용자 노드를 끈다. 예약 실행은 없고 직접 실행한다.
+
+GitHub Actions → infra azure power → Run workflow 에서 `main` 브랜치와 할 일을 고른다.
+
+| 할 일 | 동작 |
+|---|---|
+| `status` | 지금 상태만 본다 |
+| `diagnose` | 노드가 왜 줄지 않는지 본다 (NodePool 설정, 이벤트, 파드 배치 규칙) |
+| `stop` | Argo CD → 앱 → MySQL 순서로 끈다. 파드가 없어진 노드는 AKS 가 지운다 |
+| `start` | MySQL → 앱 → Argo CD 순서로 켠다. 파드 수는 끄기 전 숫자로 되돌린다 |
+
+- 중간에 실패하면 같은 할 일을 다시 실행한다. 이어서 진행한다.
+- AKS 가 관리하는 워크로드(앱 Gateway 등)와 그 노드(`system-surge`)는 끄지 않는다.
+- 꺼져 있는 동안에는 `core/azure` · `bootstrap-argocd/azure` 를 배포하지 않는다. 먼저 `start` 한다.
+- 꺼져 있어도 AKS 제어 평면, MySQL 스토리지, 디스크, 공인 IP 요금은 나온다.
+- MySQL 은 멈춘 지 30일이 지나면 Azure 가 자동으로 켠다.
+- RDS 복제를 연결한 뒤에는 끈 동안 복제 중단 알람이 울린다.
 
 ## 3. state
 
@@ -91,10 +130,16 @@ terraform init -backend-config="bucket=<TFSTATE_BUCKET>" -backend-config="region
 | global | `global/terraform.tfstate` |
 | shared | `shared/terraform.tfstate` |
 | core/azure · core/aws | `core/azure/terraform.tfstate` · `core/aws/terraform.tfstate` |
+| core/vpn | `core/vpn/terraform.tfstate` |
 | bootstrap-argocd/azure · aws | `bootstrap-argocd/azure/terraform.tfstate` · `bootstrap-argocd/aws/terraform.tfstate` |
 
 Azure 스택도 state 는 S3 에 둔다. 그래서 모든 CI job 이 AWS 에 로그인하고, Azure 에는 azurerm provider 를 쓰는 스택(모듈 포함)만 로그인한다.
 `core/aws` · `bootstrap-argocd/aws` 같은 AWS 전용 스택은 Azure 장애나 권한 문제와 상관없이 plan · apply 된다.
+
+`core/vpn` 은 기존 Azure VNet 과 AWS VPC 를 Data Source 로 조회한다.
+양쪽 VPN 리소스의 의존 관계를 하나의 스택에서 관리하며 별도의 State 를 사용한다.
+
+VPN 터널의 PSK 가 State 에 저장될 수 있으므로 State 파일을 Git 에 올리거나 외부에 공유하지 않는다.
 
 ## 4. CI 자격 증명 (OIDC)
 

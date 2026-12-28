@@ -24,7 +24,14 @@ variable "client_security_group_ids" {
 }
 
 variable "replication_source_cidrs" {
-  description = "복제 원본 Azure MySQL 이 있는 대역 (Azure Private Endpoint 서브넷 CIDR). 비우면 복제용 아웃바운드 규칙을 만들지 않는다"
+  description = "Binlog 복제 원본인 Azure MySQL 위임 서브넷 CIDR. 비우면 복제용 아웃바운드 규칙을 만들지 않는다"
+  type        = set(string)
+  default     = []
+}
+
+# Failback 시 Azure MySQL 이 RDS 에 접속하여 Binlog 를 가져온다
+variable "failback_client_cidrs" {
+  description = "Failback 시 RDS 접속을 허용할 Azure MySQL 위임 서브넷 CIDR"
   type        = set(string)
   default     = []
 }
