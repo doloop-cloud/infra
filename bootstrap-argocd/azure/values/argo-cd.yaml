@@ -11,3 +11,42 @@ dex:
 
 notifications:
   enabled: false
+
+# 자원 요청량. 비워 두면 AKS Automatic 에서 컨테이너마다 CPU 500m · 메모리 2Gi 가 잡혀 노드가 늘어난다
+# 메모리 상한은 실제 사용량을 잰 값이 아니다. OOMKilled 가 보이면 올린다
+controller:
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }
+
+# Helm 차트를 렌더링할 때 메모리를 많이 쓴다
+repoServer:
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }
+  # init 컨테이너도 파드 요청량에 반영된다
+  copyutil:
+    resources:
+      requests: { cpu: 100m, memory: 100Mi }
+      limits: { memory: 256Mi }
+
+server:
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { memory: 512Mi }
+
+applicationSet:
+  resources:
+    requests: { cpu: 100m, memory: 100Mi }
+    limits: { memory: 256Mi }
+
+redis:
+  resources:
+    requests: { cpu: 100m, memory: 100Mi }
+    limits: { memory: 256Mi }
+
+# 설치 · 업그레이드 때 한 번 도는 Job
+redisSecretInit:
+  resources:
+    requests: { cpu: 100m, memory: 100Mi }
+    limits: { memory: 256Mi }
