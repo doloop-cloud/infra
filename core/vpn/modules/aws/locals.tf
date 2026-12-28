@@ -24,8 +24,11 @@ locals {
   # VPN Tunnel
   #
 
-  # AWS 측에서 IKE 협상을 시작하여 IPsec 터널 수립을 시도한다
   tunnel = {
+    # AWS 측에서 IKE 협상을 시작하여 IPsec 터널 연결을 시도한다
     startup_action = "start"
+
+    # Azure Gateway 응답이 끊겨 DPD Timeout 이 발생하면 AWS 가 IKE 재협상을 시도한다
+    dpd_timeout_action = "restart"
   }
 }
