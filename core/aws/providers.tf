@@ -7,6 +7,11 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 6.0"
     }
+    # db-app-account 모듈이 앱 DB 비밀번호를 만들 때 쓴다
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.7"
+    }
   }
 
   # bucket · region 은 CI 가 -backend-config 로 넘긴다 (README 3. state)
