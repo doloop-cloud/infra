@@ -10,11 +10,13 @@ infra/
 ├── .github/
 │   ├── CODEOWNERS                 PR 리뷰 요청 대상(goungbast251 · MuAn0114, 승인은 필수 아님)
 │   ├── filters.yml                스택별 변경 감지 규칙
+│   ├── scripts/azure-power.sh     Azure 끄기 · 켜기 (infra.azure-power.yml 이 실행)
 │   └── workflows/
 │       ├── infra.check.yml        feat/* · dev push: quality gate 만
 │       ├── infra.plan.yml         PR(→dev, →main): quality gate → 바뀐 스택 plan + PR 코멘트 → plan-gate
 │       ├── _quality-gate.yml      fmt · validate · tflint · trivy (재사용 워크플로, 자격 증명 없음)
 │       ├── infra.deploy.yml       main 병합: 바뀐 스택을 순서대로 apply
+│       ├── infra.azure-power.yml  수동: 작업 시간 외에 Azure MySQL · 노드 끄기/켜기
 │       └── _terraform.yml         스택 하나 plan/apply (재사용 워크플로)
 ├── bootstrap/                     ⓪ 팀장 로컬 전용, .gitignore: state 버킷 · OIDC provider · CI 가 쓸 OIDC 역할 · 관리 ID(apply)
 ├── global/                        ① OIDC: plan 용 · 이미지 push 용 역할/관리 ID
@@ -52,6 +54,7 @@ feat/<작업>  ──push──▶  dev  ──PR──▶  main
 | PR feat → dev, dev → main | infra plan | environment `plan` (읽기 전용) | quality gate → 바뀐 스택만 plan, PR 코멘트 갱신 → plan-gate |
 | main push(병합) | infra deploy | environment `apply` (main 만) | 바뀐 스택을 의존 순서대로 plan → apply (core/vpn 제외) |
 | 수동 | infra deploy | environment `apply` | 고른 스택 하나 또는 전체 apply (all 에서 core/vpn 제외) |
+| 수동 | infra azure power | environment `apply` | Azure MySQL · AKS 노드 끄기/켜기 (`status` · `stop` · `start`) |
 
 apply 순서와 변경 감지(`.github/filters.yml`):
 
@@ -79,6 +82,24 @@ VPN Gateway 의 비용 관리를 위해 main 자동 배포와 수동 `all` 실�
 - 배포 후 VPN 리소스는 계속 유지되며 비용이 발생한다.
 
 상세 구성 및 검증 방법은 [VPN README](core/vpn/README.md)를 참고한다.
+
+### Azure 끄기 · 켜기 (비용 절감)
+
+작업하지 않는 시간에는 Azure MySQL 과 AKS 사용자 노드를 끈다. 예약 실행은 없고 직접 실행한다.
+
+GitHub Actions → infra azure power → Run workflow 에서 `main` 브랜치와 할 일을 고른다.
+
+| 할 일 | 동작 |
+|---|---|
+| `status` | 지금 상태만 본다 |
+| `stop` | Argo CD → 앱 → MySQL 순서로 끈다. 파드가 없어진 노드는 AKS 가 지운다 |
+| `start` | MySQL → 앱 → Argo CD 순서로 켠다. 파드 수는 끄기 전 숫자로 되돌린다 |
+
+- 중간에 실패하면 같은 할 일을 다시 실행한다. 이어서 진행한다.
+- 꺼져 있는 동안에는 `core/azure` · `bootstrap-argocd/azure` 를 배포하지 않는다. 먼저 `start` 한다.
+- 꺼져 있어도 AKS 제어 평면, MySQL 스토리지, 디스크, 공인 IP 요금은 나온다.
+- MySQL 은 멈춘 지 30일이 지나면 Azure 가 자동으로 켠다.
+- RDS 복제를 연결한 뒤에는 끈 동안 복제 중단 알람이 울린다.
 
 ## 3. state
 
