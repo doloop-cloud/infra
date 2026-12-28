@@ -12,6 +12,7 @@ set -euo pipefail
 : "${AKS_RESOURCE_GROUP:?}" "${MYSQL_SERVER:?}"
 
 ARGOCD_NS=argocd
+ROLLOUTS_NS=argo-rollouts
 ANNOTATION=doloop.io/replicas-before-stop
 POLL_SECONDS="${POLL_SECONDS:-15}"
 
@@ -58,12 +59,19 @@ app_namespaces() {
      | unique[] | select(. != $argocd and (startswith("kube-") | not))' <<< "$apps"
 }
 
+# 끄고 켤 워크로드 종류. 카나리(Rollout)는 Argo Rollouts 가 설치되어 있을 때만 넣는다. 없는 종류를 조회하면 오류가 난다
+workload_kinds() {
+  local crd
+  crd=$(kubectl get customresourcedefinitions.apiextensions.k8s.io rollouts.argoproj.io --ignore-not-found -o name) || return 1
+  echo "deployments.apps,statefulsets.apps${crd:+,rollouts.argoproj.io}"
+}
+
 # 네임스페이스($1)의 워크로드를 0 개로 줄인다
 # - AKS 가 만드는 Gateway 의 Deployment(petclinic-approuting-istio)는 건너뛴다. AKS 가 수정을 거부한다
 # - operator 가 만드는 워크로드(Prometheus · Alertmanager)는 operator 가 사라진 뒤에 줄인다. 먼저 줄이면 되살린다
 scale_down() {
   local list
-  list=$(kubectl get deployments.apps,statefulsets.apps -n "$1" -o json |
+  list=$(kubectl get "$KINDS" -n "$1" -o json |
     jq -r '.items[] | select(.spec.replicas > 0)
       | [.metadata.ownerReferences[]?.kind] as $owners
       | (if .metadata.labels["gateway.networking.k8s.io/gateway-name"] != null or any($owners[]; . == "Gateway") then "gateway"
@@ -103,10 +111,23 @@ wait_no_deployment_pods() {
   return 1
 }
 
+# Rollout 의 파드가 모두 사라질 때까지 기다린다
+wait_no_rollout_pods() {
+  local left
+  for _ in $(seq 20); do
+    left=$(kubectl get rollouts.argoproj.io -A -o json |
+      jq -r '.items[] | select((.status.replicas // 0) > 0) | "\(.metadata.namespace)/\(.metadata.name)"')
+    [ -n "$left" ] || return 0
+    sleep "$POLL_SECONDS"
+  done
+  echo "::error::Rollout 의 파드가 아직 남아 있습니다: $(tr '\n' ' ' <<< "$left")"
+  return 1
+}
+
 # 기록해 둔 숫자로 되돌리고 기록을 지운다. 기록이 없는 워크로드(원래 0 개)는 건드리지 않는다
 scale_up() {
   local list kind name replicas
-  list=$(kubectl get deployments.apps,statefulsets.apps -n "$1" -o json |
+  list=$(kubectl get "$KINDS" -n "$1" -o json |
     jq -r --arg a "$ANNOTATION" '.items[] | select(.metadata.annotations[$a] != null)
       | [.kind, .metadata.name, (if .spec.replicas > 0 then .spec.replicas else .metadata.annotations[$a] end)] | @tsv')
   while IFS=$'\t' read -r kind name replicas; do
@@ -130,14 +151,18 @@ wait_no_pods() {
 }
 
 wait_ready() {
-  local list kind name
-  list=$(kubectl get deployments.apps,statefulsets.apps -n "$1" -o json |
-    jq -r '.items[] | select(.spec.replicas > 0) | [.kind, .metadata.name] | @tsv')
-  while IFS=$'\t' read -r kind name; do
+  local list kind name replicas
+  list=$(kubectl get "$KINDS" -n "$1" -o json |
+    jq -r '.items[] | select(.spec.replicas > 0) | [.kind, .metadata.name, .spec.replicas] | @tsv')
+  while IFS=$'\t' read -r kind name replicas; do
     [ -n "$kind" ] || continue
     # 앱 하나가 고장 나 있어도 나머지는 켠다
-    kubectl rollout status "$kind/$name" -n "$1" --timeout=10m ||
-      echo "::warning::$1 $kind/$name 이 아직 준비되지 않았습니다"
+    if [ "$kind" = Rollout ]; then
+      # kubectl rollout status 는 Rollout 을 모른다. 준비된 파드 수로 확인한다
+      kubectl wait "rollouts.argoproj.io/$name" -n "$1" --for=jsonpath='{.status.availableReplicas}'="$replicas" --timeout=10m
+    else
+      kubectl rollout status "$kind/$name" -n "$1" --timeout=10m
+    fi || echo "::warning::$1 $kind/$name 이 아직 준비되지 않았습니다"
   done <<< "$list"
 }
 
@@ -147,7 +172,7 @@ status() {
   echo "== 노드"
   kubectl get nodes -L karpenter.sh/nodepool,node.kubernetes.io/instance-type
   echo "== 워크로드"
-  kubectl get deployments.apps,statefulsets.apps -A
+  kubectl get "$KINDS" -A
   echo "== 노드에 떠 있는 파드"
   kubectl get pods -A -o wide --field-selector=status.phase=Running
 }
@@ -176,7 +201,7 @@ diagnose() {
 
   echo "== 사용자 노드의 파드가 노드를 고르는 규칙 (DaemonSet 제외)"
   kubectl get pods -A -o json |
-    jq -c '.items[] | select((.spec.nodeName // "") | test("^aks-(system-surge|default)-"))
+    jq -c '.items[] | select((.spec.nodeName // "") | test("^aks-(system-surge|default|burstable)-"))
       | select(any(.metadata.ownerReferences[]?; .kind == "DaemonSet") | not)
       | {node: .spec.nodeName, pod: "\(.metadata.namespace)/\(.metadata.name)",
          doNotDisrupt: .metadata.annotations["karpenter.sh/do-not-disrupt"],
@@ -192,13 +217,21 @@ stop() {
   # Argo CD 가 살아 있으면 줄인 파드를 바로 되살리므로 가장 먼저 멈춘다
   scale_down "$ARGOCD_NS"
   wait_no_pods "$ARGOCD_NS"
-  for ns in $namespaces; do scale_down "$ns"; done
+  # Rollout 의 파드는 Argo Rollouts 가 줄인다. 먼저 끄면 파드가 그대로 남으므로 맨 마지막에 끈다
+  for ns in $namespaces; do
+    [ "$ns" = "$ROLLOUTS_NS" ] || scale_down "$ns"
+  done
+  if grep -qx "$ROLLOUTS_NS" <<< "$namespaces"; then
+    [[ "$KINDS" != *rollouts* ]] || wait_no_rollout_pods
+    scale_down "$ROLLOUTS_NS"
+  fi
 
   mysql_to Stopped stop
 
   # 노드 삭제는 AKS 가 알아서 한다. 남으면 실패로 보지 않고 알리기만 한다
+  # 사용자 노드 풀(default · burstable)을 모두 본다. system-surge 는 AKS 가 쓰는 노드라 뺀다
   for _ in $(seq 40); do
-    nodes=$(kubectl get nodes -l karpenter.sh/nodepool=default -o name)
+    nodes=$(kubectl get nodes -l "karpenter.sh/nodepool,karpenter.sh/nodepool!=system-surge" -o name)
     [ -n "$nodes" ] || break
     sleep "$POLL_SECONDS"
   done
@@ -219,7 +252,8 @@ start() {
 }
 
 case "${1:-}" in
-  status | diagnose) "$1" ;;
-  stop | start) "$1"; status ;;
+  diagnose) diagnose ;;
+  status) KINDS=$(workload_kinds); status ;;
+  stop | start) KINDS=$(workload_kinds); "$1"; status ;;
   *) echo "사용법: $0 status|diagnose|stop|start" >&2; exit 2 ;;
 esac
