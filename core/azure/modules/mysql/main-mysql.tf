@@ -57,6 +57,16 @@ resource "azurerm_mysql_flexible_database" "this" {
   }
 }
 
+# dev 전용 DB. 지워도 되는 데이터라 prevent_destroy 를 두지 않는다
+resource "azurerm_mysql_flexible_database" "dev" {
+  name                = local.database_dev.name
+  resource_group_name = local.resource_group_name
+  server_name         = azurerm_mysql_flexible_server.this.name
+
+  charset   = local.database.charset
+  collation = local.database.collation
+}
+
 # MySQL 서버 파라미터(my.cnf 설정에 해당). locals 의 parameters 항목마다 하나씩 만든다
 resource "azurerm_mysql_flexible_server_configuration" "this" {
   for_each = local.mysql.parameters

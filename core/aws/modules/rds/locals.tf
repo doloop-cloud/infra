@@ -42,6 +42,9 @@ locals {
       # 이름은 AWS 표기대로 하이픈을 쓴다. 값에 쉼표를 쓰면 안 된다 (쉼표는 여러 항목 구분용)
       # TODO: RDS 가 이 값을 거부해서(InvalidParameterValue) 꺼 둔다. Azure 복제를 연결하기 전에 RDS 가 받는 표기를 확인해 다시 켠다
       # "replicate-wild-ignore-table" = "mysql.__%"
+      # TODO: dev DB(schedule_dev)도 받지 않게 한다. 첫 복제는 schedule 만 덤프하므로, 막지 않으면 RDS 에 없는 DB 의 변경이 넘어와 복제가 멈춘다
+      # RDS 가 값을 받는지 확인한 뒤, 복제를 연결하기 전에 켠다
+      # "replicate-ignore-db" = "schedule_dev"
       replica_parallel_workers      = "4" # 변경을 4개 스레드가 나눠 적용 (8.4 기본값과 같지만 의도를 드러내려고 적음)
       replica_preserve_commit_order = "1" # 나눠 적용해도 Azure 커밋 순서대로 완료 처리
     }
