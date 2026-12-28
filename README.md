@@ -92,6 +92,7 @@ GitHub Actions → infra azure power → Run workflow 에서 `main` 브랜치와
 | 할 일 | 동작 |
 |---|---|
 | `status` | 지금 상태만 본다 |
+| `diagnose` | 노드가 왜 줄지 않는지 본다 (NodePool 설정, 이벤트, 파드 배치 규칙) |
 | `stop` | Argo CD → 앱 → MySQL 순서로 끈다. 파드가 없어진 노드는 AKS 가 지운다 |
 | `start` | MySQL → 앱 → Argo CD 순서로 켠다. 파드 수는 끄기 전 숫자로 되돌린다 |
 
