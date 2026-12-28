@@ -3,9 +3,10 @@ name: infra azure power
 # 작업하지 않는 시간에 Azure 비용을 줄이려고 MySQL 과 AKS 사용자 노드를 끄고 켠다
 # 예약 실행은 없다. Actions → infra azure power → Run workflow 에서 직접 고른다
 #
-#   status  지금 상태만 본다 (아무것도 바꾸지 않는다)
-#   stop    Argo CD → 앱 → MySQL 순서로 끈다. 빈 노드는 AKS 가 지운다
-#   start   MySQL → 앱 → Argo CD 순서로 켠다. 노드는 AKS 가 다시 띄운다
+#   status    지금 상태만 본다 (아무것도 바꾸지 않는다)
+#   diagnose  노드가 왜 줄지 않는지 본다 (아무것도 바꾸지 않는다)
+#   stop      Argo CD → 앱 → MySQL 순서로 끈다. 빈 노드는 AKS 가 지운다
+#   start     MySQL → 앱 → Argo CD 순서로 켠다. 노드는 AKS 가 다시 띄운다
 on:
   workflow_dispatch:
     inputs:
@@ -15,6 +16,7 @@ on:
         default: status
         options:
           - status
+          - diagnose
           - stop
           - start
 
