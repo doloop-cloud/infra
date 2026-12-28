@@ -70,4 +70,24 @@ module "connection" {
 
   # AWS 가 할당한 BGP 주소 검증에 사용한다
   tunnel_inside_cidrs = local.tunnel_inside_cidrs
+
+}
+
+#
+# Azure MySQL Private DNS
+#
+
+# Azure MySQL 의 사설 IP 를 기존 AWS VPC 내부에서 조회할 수 있도록 구성한다
+# DNS 조회는 AWS 내부에서 처리하고 실제 DB 통신은 VPN 을 통해 전달한다
+module "dns" {
+  source = "./modules/dns"
+
+  namespace = local.namespace
+  vpc_id    = data.aws_vpc.main.id
+
+  mysql_dns = {
+    fqdn    = local.mysql_dns.fqdn
+    records = data.azurerm_private_dns_a_record.mysql.records
+    ttl     = data.azurerm_private_dns_a_record.mysql.ttl
+  }
 }
