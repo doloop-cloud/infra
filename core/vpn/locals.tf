@@ -74,4 +74,20 @@ locals {
       "169.254.22.4/30",
     ]
   }
+
+  #
+  # Azure MySQL Private DNS
+  #
+
+  # 기존 core/azure 에서 생성한 MySQL 서버와 Private DNS Zone 을 조회한다
+  mysql_dns = {
+    server_name = "${local.namespace}-mysql-main"
+    zone_name   = "${local.namespace}.private.mysql.database.azure.com"
+
+    # RDS 가 복제 원본으로 사용하는 Azure MySQL 공식 엔드포인트
+    fqdn = "${local.namespace}-mysql-main.mysql.database.azure.com"
+
+    # 잘못된 사설 IP 가 Route 53 에 등록되지 않도록 조회 결과를 검증한다
+    subnet_cidr = "10.0.4.0/24"
+  }
 }

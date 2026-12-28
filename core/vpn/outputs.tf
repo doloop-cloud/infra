@@ -49,3 +49,12 @@ output "azure_connections" {
   description = "Azure VPN Connection 정보"
   value       = module.connection.connections
 }
+
+#
+# Azure MySQL Private DNS
+#
+
+output "mysql_private_dns" {
+  description = "AWS VPC 에서 사용하는 Azure MySQL 사설 DNS 구성 정보"
+  value       = module.dns.mysql_dns
+}
