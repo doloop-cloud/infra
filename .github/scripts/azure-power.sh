@@ -59,12 +59,20 @@ app_namespaces() {
 }
 
 # 네임스페이스($1)의 워크로드를 0 개로 줄인다. 숫자 기록과 축소를 patch 한 번으로 해서 기록이 빠지지 않는다
+# 다른 컨트롤러가 만든 워크로드(예: AKS 가 만드는 Gateway 의 petclinic-approuting-istio)는 건너뛴다
+# AKS 가 수정을 거부하고, 줄여도 컨트롤러가 되살린다
 scale_down() {
   local list kind name replicas
   list=$(kubectl get deployments.apps,statefulsets.apps -n "$1" -o json |
-    jq -r '.items[] | select(.spec.replicas > 0) | [.kind, .metadata.name, .spec.replicas] | @tsv')
+    jq -r '.items[] | select(.spec.replicas > 0)
+      | ((.metadata.ownerReferences // []) != [] or .metadata.labels["gateway.networking.k8s.io/gateway-name"] != null) as $managed
+      | [.kind, .metadata.name, (if $managed then "managed" else .spec.replicas end)] | @tsv')
   while IFS=$'\t' read -r kind name replicas; do
     [ -n "$kind" ] || continue
+    if [ "$replicas" = managed ]; then
+      echo "$1 $kind/$name: 다른 컨트롤러가 관리해 건너뜁니다"
+      continue
+    fi
     echo "$1 $kind/$name: $replicas -> 0"
     kubectl patch "$kind" "$name" -n "$1" --type merge -p \
       "{\"metadata\":{\"annotations\":{\"$ANNOTATION\":\"$replicas\"}},\"spec\":{\"replicas\":0}}" > /dev/null
