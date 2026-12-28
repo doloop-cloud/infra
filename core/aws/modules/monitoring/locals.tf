@@ -98,10 +98,10 @@ locals {
       periods             = 3
     }
     replica-lag-critical = {
-      description         = "[위험] RDS 복제가 2시간 이상 늦습니다"
+      description         = "[위험] RDS 복제가 1시간 이상 늦습니다"
       metric_name         = "ReplicaLag"
       comparison_operator = "GreaterThanOrEqualToThreshold"
-      threshold           = 2 * 60 * 60
+      threshold           = 1 * 60 * 60
       periods             = 3
     }
 
