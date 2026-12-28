@@ -67,3 +67,27 @@ module "bastion" {
   cluster_security_group_id = module.eks.cluster.security_group_id
 }
 
+# 앱(was) 전용 DB 계정 비밀번호 (RDS 용). Azure 와 다른 값이다
+module "db_app_account" {
+  source    = "./modules/db-app-account"
+  namespace = local.namespace
+}
+
+# EKS 안의 External Secrets 가 Secrets Manager 를 읽을 권한. 프로그램 설치는 k8s 저장소(argocd/aws/external-secrets.yaml)
+module "external_secrets" {
+  source    = "./modules/external-secrets"
+  namespace = local.namespace
+
+  cluster_name = module.eks.cluster.name
+
+  # 여기 적은 시크릿만 읽을 수 있다
+  secret_arns = {
+    rds_admin = module.rds.admin_password_secret.arn # RDS 관리자 시크릿. 복제 연결 Job(bootstrap-DB)이 External Secrets 로 받아 쓴다
+
+    rds_app = module.db_app_account.secret.arn # was 전용 계정. was 와 복제 연결 Job 이 쓴다
+
+    # Azure 복제 계정. core/azure(db-repl-account 모듈)가 만든다 → 다른 스택이라 이름으로 집는다
+    # Secrets Manager ARN 은 이름 뒤에 임의 6글자(-XXXXXX)가 붙어서 ?????? 로 받는다
+    azure_repl = "arn:aws:secretsmanager:${local.aws_region}:${data.aws_caller_identity.current.account_id}:secret:${local.namespace}-mysql-main-repl-??????"
+  }
+}
