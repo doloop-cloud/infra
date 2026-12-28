@@ -20,3 +20,7 @@ output "external_secrets" {
 output "db_app_account" {
   value = module.db_app_account.secret
 }
+
+output "db_app_account_dev" {
+  value = module.db_app_account_dev.secret
+}

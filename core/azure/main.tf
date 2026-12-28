@@ -67,6 +67,17 @@ module "db_app_account" {
   mysql_name   = module.mysql.mysql.name # → 시크릿 이름 doloop-dr-mysql-main-app
 }
 
+# dev-petclinic 전용 DB 계정. schedule_dev 에만 권한이 있고 운영 DB 에는 접근할 수 없다 (권한은 k8s 저장소의 Job 이 준다)
+module "db_app_account_dev" {
+  source = "./modules/db-app-account"
+  tags   = local.tags
+
+  key_vault_id  = module.platform.key_vault.id
+  mysql_name    = module.mysql.mysql.name
+  username      = "petclinic_dev"
+  secret_suffix = "app-dev" # → 시크릿 이름 doloop-dr-mysql-main-app-dev
+}
+
 # 복제 전용 DB 계정 비밀번호. RDS 가 Azure MySQL 에 로그인할 때 쓰므로 Key Vault 와 AWS Secrets Manager 양쪽에 넣는다
 module "db_repl_account" {
   source = "./modules/db-repl-account"
