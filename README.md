@@ -96,6 +96,7 @@ GitHub Actions → infra azure power → Run workflow 에서 `main` 브랜치와
 | `start` | MySQL → 앱 → Argo CD 순서로 켠다. 파드 수는 끄기 전 숫자로 되돌린다 |
 
 - 중간에 실패하면 같은 할 일을 다시 실행한다. 이어서 진행한다.
+- AKS 가 관리하는 워크로드(앱 Gateway 등)와 그 노드(`system-surge`)는 끄지 않는다.
 - 꺼져 있는 동안에는 `core/azure` · `bootstrap-argocd/azure` 를 배포하지 않는다. 먼저 `start` 한다.
 - 꺼져 있어도 AKS 제어 평면, MySQL 스토리지, 디스크, 공인 IP 요금은 나온다.
 - MySQL 은 멈춘 지 30일이 지나면 Azure 가 자동으로 켠다.
