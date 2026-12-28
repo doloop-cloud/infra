@@ -14,6 +14,36 @@ data "azurerm_virtual_network" "main" {
   resource_group_name = data.azurerm_resource_group.core.name
 }
 
+# Azure MySQL 에 할당된 사설 IP 를 기존 Private DNS A 레코드에서 조회한다
+# IP 변경 시 Terraform 재실행으로 Route 53 에 변경 사항을 반영한다
+data "azurerm_private_dns_a_record" "mysql" {
+  name                = local.mysql_dns.server_name
+  zone_name           = local.mysql_dns.zone_name
+  resource_group_name = data.azurerm_resource_group.core.name
+
+  lifecycle {
+    # 현재 MySQL 은 HA 미적용 단일 서버이므로 사설 IP 1개만 허용한다
+    postcondition {
+      condition     = length(self.records) == 1
+      error_message = "Azure MySQL Private DNS A 레코드의 IP 주소가 1개인지 확인하세요."
+    }
+
+    # 조회한 IP 가 기존 MySQL 서브넷에 포함되는지 확인한다
+    postcondition {
+      condition = alltrue([
+        for ip in self.records :
+        try(
+          cidrhost("${ip}/${split("/", local.mysql_dns.subnet_cidr)[1]}", 0) ==
+          cidrhost(local.mysql_dns.subnet_cidr, 0),
+          false
+        )
+      ])
+
+      error_message = "Azure MySQL 사설 IP 가 ${local.mysql_dns.subnet_cidr} 대역에 포함되지 않습니다."
+    }
+  }
+}
+
 #
 # AWS
 #
