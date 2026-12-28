@@ -58,25 +58,49 @@ app_namespaces() {
      | unique[] | select(. != $argocd and (startswith("kube-") | not))' <<< "$apps"
 }
 
-# 네임스페이스($1)의 워크로드를 0 개로 줄인다. 숫자 기록과 축소를 patch 한 번으로 해서 기록이 빠지지 않는다
-# 다른 컨트롤러가 만든 워크로드(예: AKS 가 만드는 Gateway 의 petclinic-approuting-istio)는 건너뛴다
-# AKS 가 수정을 거부하고, 줄여도 컨트롤러가 되살린다
+# 네임스페이스($1)의 워크로드를 0 개로 줄인다
+# - AKS 가 만드는 Gateway 의 Deployment(petclinic-approuting-istio)는 건너뛴다. AKS 가 수정을 거부한다
+# - operator 가 만드는 워크로드(Prometheus · Alertmanager)는 operator 가 사라진 뒤에 줄인다. 먼저 줄이면 되살린다
 scale_down() {
-  local list kind name replicas
+  local list
   list=$(kubectl get deployments.apps,statefulsets.apps -n "$1" -o json |
     jq -r '.items[] | select(.spec.replicas > 0)
-      | ((.metadata.ownerReferences // []) != [] or .metadata.labels["gateway.networking.k8s.io/gateway-name"] != null) as $managed
-      | [.kind, .metadata.name, (if $managed then "managed" else .spec.replicas end)] | @tsv')
-  while IFS=$'\t' read -r kind name replicas; do
-    [ -n "$kind" ] || continue
-    if [ "$replicas" = managed ]; then
-      echo "$1 $kind/$name: 다른 컨트롤러가 관리해 건너뜁니다"
-      continue
-    fi
+      | [.metadata.ownerReferences[]?.kind] as $owners
+      | (if .metadata.labels["gateway.networking.k8s.io/gateway-name"] != null or any($owners[]; . == "Gateway") then "gateway"
+         elif $owners != [] then "owned" else "own" end) as $group
+      | [$group, .kind, .metadata.name, .spec.replicas] | @tsv')
+  awk -F'\t' -v ns="$1" '$1 == "gateway" { print ns " " $2 "/" $3 ": AKS 가 관리해 건너뜁니다" }' <<< "$list"
+  scale_to_zero "$1" own "$list"
+  if grep -q '^owned' <<< "$list"; then
+    wait_no_deployment_pods "$1"
+    scale_to_zero "$1" owned "$list"
+  fi
+}
+
+# 목록($3)에서 $2 묶음만 줄인다. 숫자 기록과 축소를 patch 한 번으로 해서 기록이 빠지지 않는다
+scale_to_zero() {
+  local group kind name replicas
+  while IFS=$'\t' read -r group kind name replicas; do
+    [ "$group" = "$2" ] || continue
     echo "$1 $kind/$name: $replicas -> 0"
     kubectl patch "$kind" "$name" -n "$1" --type merge -p \
       "{\"metadata\":{\"annotations\":{\"$ANNOTATION\":\"$replicas\"}},\"spec\":{\"replicas\":0}}" > /dev/null
-  done <<< "$list"
+  done <<< "$3"
+}
+
+# operator 는 Deployment 로 뜨므로, 네임스페이스($1)의 Deployment 파드가 모두 사라질 때까지 기다린다
+wait_no_deployment_pods() {
+  local left
+  for _ in $(seq 20); do
+    left=$(kubectl get pods -n "$1" -o json |
+      jq -r '.items[] | select(any(.metadata.ownerReferences[]?; .kind == "ReplicaSet"))
+        | select(.metadata.labels["gateway.networking.k8s.io/gateway-name"] == null)
+        | select(.status.phase != "Succeeded" and .status.phase != "Failed") | .metadata.name')
+    [ -n "$left" ] || return 0
+    sleep "$POLL_SECONDS"
+  done
+  echo "::error::$1 의 파드가 아직 남아 있습니다: $(tr '\n' ' ' <<< "$left")"
+  return 1
 }
 
 # 기록해 둔 숫자로 되돌리고 기록을 지운다. 기록이 없는 워크로드(원래 0 개)는 건드리지 않는다
