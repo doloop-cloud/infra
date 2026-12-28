@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Azure 를 작업 시간에만 켜 두기 위한 스크립트. infra.azure-power.yml 이 실행한다
 #
-#   azure-power.sh status | stop | start
+#   azure-power.sh status | diagnose | stop | start
 #
 # AKS Automatic 은 클러스터를 중지(az aks stop)할 수 없다
 # 대신 파드를 0 개로 줄이면 빈 사용자 노드를 AKS 가 자동으로 지운다
@@ -128,6 +128,39 @@ status() {
   kubectl get pods -A -o wide --field-selector=status.phase=Running
 }
 
+# 노드가 왜 줄지 않는지 본다. 조회만 하고 아무것도 바꾸지 않는다
+# 한 항목이 실패해도 나머지는 보여 준다
+diagnose() {
+  echo "== NodePool 설정"
+  kubectl get nodepools.karpenter.sh -o json |
+    jq -c '.items[] | {name: .metadata.name, weight: .spec.weight, limits: .spec.limits, disruption: .spec.disruption,
+      taints: .spec.template.spec.taints, requirements: .spec.template.spec.requirements}' || true
+
+  echo "== NodeClaim (노드마다 하나)"
+  kubectl get nodeclaims.karpenter.sh -o json |
+    jq -c '.items[] | {node: .status.nodeName, pool: .metadata.labels["karpenter.sh/nodepool"], created: .metadata.creationTimestamp,
+      image: ((.status.imageID // "") | split("/") | last), requests: .spec.resources.requests, allocatable: .status.allocatable,
+      conditions: [.status.conditions[]? | "\(.type)=\(.status) \(.reason // "")"]}' || true
+
+  echo "== 노드 이벤트 (최근 약 1시간)"
+  kubectl get events -A -o json |
+    jq -r '.items[] | select(.involvedObject.kind == "Node" or .involvedObject.kind == "NodeClaim" or .involvedObject.kind == "NodePool")
+      | "\(.lastTimestamp // .eventTime) \(.involvedObject.kind)/\(.involvedObject.name) \(.reason): \(.message)"' | sort | tail -60 || true
+
+  echo "== PodDisruptionBudget"
+  kubectl get poddisruptionbudgets.policy -A || true
+
+  echo "== 사용자 노드의 파드가 노드를 고르는 규칙 (DaemonSet 제외)"
+  kubectl get pods -A -o json |
+    jq -c '.items[] | select((.spec.nodeName // "") | test("^aks-(system-surge|default)-"))
+      | select(any(.metadata.ownerReferences[]?; .kind == "DaemonSet") | not)
+      | {node: .spec.nodeName, pod: "\(.metadata.namespace)/\(.metadata.name)",
+         doNotDisrupt: .metadata.annotations["karpenter.sh/do-not-disrupt"],
+         requests: [.spec.containers[].resources.requests], nodeSelector: .spec.nodeSelector,
+         nodeAffinity: .spec.affinity.nodeAffinity, podAntiAffinity: .spec.affinity.podAntiAffinity,
+         spread: [.spec.topologySpreadConstraints[]? | {topologyKey, maxSkew, whenUnsatisfiable, minDomains}]}' || true
+}
+
 stop() {
   local namespaces ns nodes
   namespaces=$(app_namespaces)
@@ -162,7 +195,7 @@ start() {
 }
 
 case "${1:-}" in
-  status) status ;;
+  status | diagnose) "$1" ;;
   stop | start) "$1"; status ;;
-  *) echo "사용법: $0 status|stop|start" >&2; exit 2 ;;
+  *) echo "사용법: $0 status|diagnose|stop|start" >&2; exit 2 ;;
 esac
