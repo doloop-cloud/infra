@@ -77,3 +77,24 @@ resource "aws_eks_access_policy_association" "member" {
     type = "cluster"
   }
 }
+
+# ------------------------------------------------------------
+# GitHub Actions plan 역할 접근 (argocd 네임스페이스 조회만)
+# - bootstrap-argocd/aws 의 plan 이 Helm 설치 기록(argocd 의 Secret)을 읽는다
+# - 이 권한이 없으면 설치된 Argo CD 가 없는 것으로 보여 plan 이 틀리게 나온다
+# ------------------------------------------------------------
+resource "aws_eks_access_entry" "plan" {
+  cluster_name  = aws_eks_cluster.this.name
+  principal_arn = local.eks.plan_role_arn
+}
+
+resource "aws_eks_access_policy_association" "plan" {
+  cluster_name  = aws_eks_cluster.this.name
+  principal_arn = aws_eks_access_entry.plan.principal_arn
+  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSAdminViewPolicy"
+
+  access_scope {
+    type       = "namespace"
+    namespaces = ["argocd"]
+  }
+}

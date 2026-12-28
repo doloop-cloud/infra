@@ -24,5 +24,8 @@ locals {
     node_pools = ["general-purpose", "system"]
 
     member_role_arn = "arn:aws:iam::369992801287:role/doloop-dr-iamrole-member-readonly"
+
+    # PR 에서 plan 을 돌리는 GitHub Actions 역할 (global 이 만든다)
+    plan_role_arn = "arn:aws:iam::369992801287:role/doloop-dr-iamrole-github-actions-plan"
   }
 }
