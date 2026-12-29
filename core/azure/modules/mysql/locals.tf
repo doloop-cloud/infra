@@ -30,6 +30,7 @@ locals {
       # RDS 로 복제하기 위한 설정 (RDS 와 같은 값)
       binlog_row_image         = "full" # 바뀐 줄 전체를 기록한다 (Azure 기본값은 minimal). 놓친 데이터를 찾아 복구할 때 쓴다
       enforce_gtid_consistency = "ON"   # GTID 와 맞지 않는 SQL 을 막는다. gtid_mode 를 켜기 전에 필요하다
+      gtid_mode                = "ON"   # 변경마다 고유 번호를 붙인다. ⚠ 한 번 켜면 끌 수 없다 (Azure 지원팀에 요청해야 한다)
 
       # 슬로 쿼리 로그 (모니터링 요청: 1초 이상 걸린 쿼리를 파일로 남겨 Azure Monitor 로 보낸다)
       slow_query_log  = "ON"
