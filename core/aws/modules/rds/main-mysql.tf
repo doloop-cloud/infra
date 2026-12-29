@@ -23,7 +23,7 @@ resource "aws_db_instance" "this" {
   vpc_security_group_ids = [aws_security_group.this.id]
   publicly_accessible    = false
 
-  parameter_group_name            = aws_db_parameter_group.this.name
+  parameter_group_name            = aws_db_parameter_group.replica.name
   enabled_cloudwatch_logs_exports = local.log.exports
 
   backup_retention_period = local.mysql.backup_retention_days
@@ -36,6 +36,12 @@ resource "aws_db_instance" "this" {
 
   # 로그 그룹을 먼저 만들지 않으면 RDS 가 보관 기간이 무제한인 로그 그룹을 직접 만든다
   depends_on = [aws_cloudwatch_log_group.this]
+
+  # 파라미터 그룹만 바꾸면 Terraform 은 RDS 를 새로 만들지 않고 연결만 바꾼다
+  # lower_case_table_names 는 새로 만들어야 적용되므로, 태그(RdsGeneration)가 바뀌면 교체하게 한다
+  lifecycle {
+    replace_triggered_by = [aws_db_parameter_group.replica.tags]
+  }
 }
 
 # MySQL 서버 파라미터(my.cnf 설정에 해당)
@@ -53,10 +59,14 @@ resource "aws_db_parameter_group" "this" {
   }
 }
 
-# 새로 만들 RDS 용 파라미터 그룹. 다음 배포에서 RDS 를 새로 만들며 연결한다
+# RDS 가 쓰는 파라미터 그룹 (Azure 와 같은 대소문자 설정, GTID, 복제 필터)
 resource "aws_db_parameter_group" "replica" {
   name   = "${local.namespace}-mysql-${local.replica_parameter_group.name}"
   family = local.mysql.parameter_group_family
+
+  tags = {
+    RdsGeneration = local.replica_parameter_group.rds_generation
+  }
 
   dynamic "parameter" {
     for_each = local.replica_parameter_group.dynamic
