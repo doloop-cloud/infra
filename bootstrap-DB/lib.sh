@@ -207,23 +207,16 @@ setup_app_account() {
 
 # RDS 설정이 복제를 받을 수 있는 상태인지 확인한다. 다르면 중단
 check_rds_settings() {
-  local filter
-  # 복제 필터: 운영 DB 만 받아야 한다. 없으면 Azure 관리 테이블 · dev DB 의 변경에서 복제가 멈춘다
-  filter="$(rds_sql "SELECT FILTER_RULE FROM performance_schema.replication_applier_global_filters
-                     WHERE FILTER_NAME = 'REPLICATE_WILD_DO_TABLE'")"
-  [[ "$filter" == "$DB_NAME.%" ]] ||
-    die "RDS 의 복제 필터가 $DB_NAME.% 가 아니다: '$filter'. 파라미터 그룹(replicate-wild-do-table)을 확인한다."
-
   # Azure 와 같아야 하는 값
   [[ "$(rds_sql "SELECT @@lower_case_table_names")" == "1" ]] ||
     die "RDS 의 lower_case_table_names 가 1 이 아니다. Azure 와 달라서 테이블 이름의 대소문자가 어긋난다."
   [[ "$(rds_sql "SELECT @@gtid_mode")" == "ON" ]] || die "RDS 의 gtid_mode 가 ON 이 아니다. Azure(ON)의 변경을 받을 수 없다."
-  echo "  복제 필터 $filter · lower_case_table_names 1 · gtid_mode ON"
+  echo "  lower_case_table_names 1 · gtid_mode ON"
 }
 
 # 원본을 등록하고 복제를 시작한 뒤 상태를 확인한다: start_replication 파일 위치
 start_replication() {
-  local file="$1" pos="$2" start
+  local file="$1" pos="$2" start filter
   (( ${#REPL_PASSWORD} <= 32 )) || die "복제 계정 비밀번호는 32자 이하여야 한다 (RDS 제한)."
 
   # Failback 때 RDS 가 원본이 되므로 binlog 를 Azure 와 같은 3일 동안 보관한다
@@ -233,6 +226,17 @@ start_replication() {
   # 이미 지워진 옛 binlog 까지 달라고 해서 오류 1236 으로 멈춘다 (로컬 확인). GTID 자체는 양쪽 다 켜져 있다
   # 마지막 인자 1 = TLS 로 접속 (Azure 복제 계정이 REQUIRE SSL)
   rds_sql "CALL mysql.rds_set_external_source('$AZURE_HOST', 3306, '$REPL_USER', '$REPL_PASSWORD', '$file', $pos, 1);"
+
+  # 복제 필터: 운영 DB 만 받아야 한다. 없으면 Azure 관리 테이블 · dev DB 의 변경에서 복제가 멈춘다
+  # 원본을 등록한 뒤에만 SHOW REPLICA STATUS 에 보이므로 복제를 시작하기 직전에 확인한다
+  # (performance_schema 의 필터 테이블은 RDS 에서 performance_schema 가 꺼져 있으면 항상 비어 있어 쓰지 않는다)
+  filter="$(replica_field Replicate_Wild_Do_Table)"
+  if [[ "$filter" != "$DB_NAME.%" ]]; then
+    rds_sql "CALL mysql.rds_reset_external_source;" # 등록을 지워야 고친 뒤 다시 실행할 수 있다
+    die "RDS 의 복제 필터가 $DB_NAME.% 가 아니다: '$filter'. 복제를 시작하지 않았다. 파라미터 그룹(replicate-wild-do-table)을 확인한다."
+  fi
+  echo "  복제 필터 $filter"
+
   rds_sql "CALL mysql.rds_start_replication;"
 
   start=$SECONDS
