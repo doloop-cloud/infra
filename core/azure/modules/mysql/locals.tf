@@ -27,6 +27,10 @@ locals {
       require_secure_transport   = "ON"     # TLS 연결만 허용
       binlog_expire_logs_seconds = "259200" # binlog 3일 보관 (복제가 끊겨도 이어서 따라잡을 시간)
 
+      # RDS 로 복제하기 위한 설정 (RDS 와 같은 값)
+      binlog_row_image         = "full" # 바뀐 줄 전체를 기록한다 (Azure 기본값은 minimal). 놓친 데이터를 찾아 복구할 때 쓴다
+      enforce_gtid_consistency = "ON"   # GTID 와 맞지 않는 SQL 을 막는다. gtid_mode 를 켜기 전에 필요하다
+
       # 슬로 쿼리 로그 (모니터링 요청: 1초 이상 걸린 쿼리를 파일로 남겨 Azure Monitor 로 보낸다)
       slow_query_log  = "ON"
       long_query_time = "1"
