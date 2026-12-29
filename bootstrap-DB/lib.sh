@@ -237,7 +237,8 @@ start_replication() {
   fi
   echo "  복제 필터 $filter"
 
-  rds_sql "CALL mysql.rds_start_replication;"
+  # 바로 연결되지 않으면 이 명령이 오류를 낸다. 여기서 끝내지 않고 아래에서 진짜 이유(Last_IO_Error)를 보여 준다
+  rds_sql "CALL mysql.rds_start_replication;" || warn "복제 시작 명령이 오류를 냈다. 상태를 확인한다."
 
   start=$SECONDS
   until [[ "$(replica_field Replica_IO_Running)" == "Yes" && "$(replica_field Replica_SQL_Running)" == "Yes" ]]; do
@@ -247,5 +248,5 @@ start_replication() {
   sleep 5 # 연결된 뒤 첫 변경을 적용하다가 멈추는지까지 본다
   show_replica_summary
   [[ "$(replica_field Replica_IO_Running)" == "Yes" && "$(replica_field Replica_SQL_Running)" == "Yes" ]] ||
-    die "복제가 정상이 아니다. 위 Last_IO_Error(접속 문제) · Last_SQL_Error(적용 문제)를 확인한다. 다시 연결하려면 RDS 에서 CALL mysql.rds_reset_external_source; 를 먼저 실행한다."
+    die "복제가 정상이 아니다. 위 Last_IO_Error(접속 문제) · Last_SQL_Error(적용 문제)를 확인한다. 원인을 고친 뒤 다시 실행한다 (RDS 에 테이블이 있으면 CALL mysql.rds_reset_external_source; 부터)."
 }
