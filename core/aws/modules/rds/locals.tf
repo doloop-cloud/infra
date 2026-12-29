@@ -26,7 +26,7 @@ locals {
     multi_az = false
 
     backup_retention_days = 7
-    deletion_protection   = false # RDS 를 새로 만들려고 잠시 끈다. 새로 만든 뒤 true 로 되돌린다
+    deletion_protection   = true # 삭제하려면 먼저 false 로 apply 해야 한다
 
     admin_login = "dbadmin" # 생성 후 변경 불가 (바꾸면 서버가 새로 만들어진다)
 
@@ -51,10 +51,13 @@ locals {
     }
   }
 
-  # 새로 만들 RDS 가 쓸 파라미터 그룹. 지금 RDS 에는 연결하지 않는다
-  # lower_case_table_names 는 RDS 를 만들 때만 정할 수 있어서, 쓰고 있는 그룹을 고치지 않고 따로 만든다
+  # RDS 가 쓰는 파라미터 그룹
+  # lower_case_table_names 는 RDS 를 만들 때만 정할 수 있다. 이 값을 바꾸려면 RDS 를 새로 만들어야 한다
   replica_parameter_group = {
     name = "main-replica" # → doloop-dr-mysql-main-replica
+
+    # ⚠ 이 숫자를 바꾸면 RDS 를 지우고 새로 만든다 (데이터가 모두 사라진다)
+    rds_generation = "2"
 
     # 바로 적용되는 값. 지금 그룹의 값에서 복제 필터만 바꾼다
     dynamic = merge(
