@@ -26,7 +26,7 @@ locals {
     multi_az = false
 
     backup_retention_days = 7
-    deletion_protection   = true # 삭제하려면 먼저 false 로 apply 해야 한다
+    deletion_protection   = false # RDS 를 새로 만들려고 잠시 끈다. 새로 만든 뒤 true 로 되돌린다
 
     admin_login = "dbadmin" # 생성 후 변경 불가 (바꾸면 서버가 새로 만들어진다)
 
@@ -48,6 +48,32 @@ locals {
 
       replica_parallel_workers      = "4" # 변경을 4개 스레드가 나눠 적용 (8.4 기본값과 같지만 의도를 드러내려고 적음)
       replica_preserve_commit_order = "1" # 나눠 적용해도 Azure 커밋 순서대로 완료 처리
+    }
+  }
+
+  # 새로 만들 RDS 가 쓸 파라미터 그룹. 지금 RDS 에는 연결하지 않는다
+  # lower_case_table_names 는 RDS 를 만들 때만 정할 수 있어서, 쓰고 있는 그룹을 고치지 않고 따로 만든다
+  replica_parameter_group = {
+    name = "main-replica" # → doloop-dr-mysql-main-replica
+
+    # 바로 적용되는 값. 지금 그룹의 값에서 복제 필터만 바꾼다
+    dynamic = merge(
+      { for name, value in local.mysql.parameters : name => value if name != "replicate-ignore-db" },
+      {
+        # 운영 DB(schedule)의 변경만 받는다. Azure 관리 테이블(mysql.*)과 dev DB(schedule_dev)는 받지 않는다
+        "replicate-wild-do-table" = "schedule.%"
+
+        # 바뀐 줄 전체를 기록한다 (Failback 때 RDS 가 원본이 된다)
+        binlog_format    = "ROW"
+        binlog_row_image = "full"
+      }
+    )
+
+    # 재부팅해야 적용되는 값. 새 RDS 는 처음부터 이 값으로 뜬다
+    static = {
+      lower_case_table_names   = "1"  # Azure MySQL 은 1 로 고정되어 있다. 다르면 앱이 SPRING_SESSION 테이블을 찾지 못한다
+      "gtid-mode"              = "ON" # 변경마다 고유 번호를 붙여 어디까지 받았는지 안다
+      enforce_gtid_consistency = "ON" # gtid-mode = ON 에 필요하다
     }
   }
 
