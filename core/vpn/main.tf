@@ -31,9 +31,10 @@ module "aws" {
   # 기존 AWS Core 에서 생성한 VPC 사용
   vpc_id = data.aws_vpc.main.id
 
-  # RDS 가 사용하는 DB Route Table 에 VPN 경로 전파
+  # RDS 와 EKS 가 사용하는 Route Table 에 VPN 경로 전파
   route_table_ids = {
-    db = data.aws_route_table.db.id
+    db      = data.aws_route_table.db.id
+    private = data.aws_route_table.private.id
   }
 
   # Azure Gateway 인스턴스별 Public IP 를 Customer Gateway 에 등록한다

@@ -67,3 +67,14 @@ data "aws_route_table" "db" {
     values = ["${local.namespace}-rtb-db"]
   }
 }
+
+# EKS 노드와 파드가 사용하는 private Route Table 을 조회한다
+# 두 클라우드의 Grafana 가 서로의 Prometheus 를 읽을 수 있게 Azure 네트워크 경로를 전파한다
+data "aws_route_table" "private" {
+  vpc_id = data.aws_vpc.main.id
+
+  filter {
+    name   = "tag:Name"
+    values = ["${local.namespace}-rtb-private"]
+  }
+}
