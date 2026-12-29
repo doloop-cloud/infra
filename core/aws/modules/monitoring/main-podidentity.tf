@@ -19,3 +19,11 @@ resource "aws_eks_pod_identity_association" "yace" {
   service_account = local.yace.service_account
   role_arn        = aws_iam_role.yace.arn
 }
+
+# Alertmanager 역할을 Alertmanager Pod(namespace · ServiceAccount)에 연결
+resource "aws_eks_pod_identity_association" "alertmanager" {
+  cluster_name    = var.eks_cluster_name
+  namespace       = local.alertmanager.k8s_namespace
+  service_account = local.alertmanager.service_account
+  role_arn        = aws_iam_role.alertmanager.arn
+}

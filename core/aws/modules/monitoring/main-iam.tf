@@ -126,4 +126,42 @@ resource "aws_iam_role_policy" "yace_cloudwatch" {
       Resource = "*"
     }]
   })
-}  
+}
+
+# ------------------------------------------------------------
+# Alertmanager(EKS) 전용 IAM 역할
+# - 위험 알람을 SNS 로 보내 이메일로 전달한다 (보내기만 가능)
+# ------------------------------------------------------------
+resource "aws_iam_role" "alertmanager" {
+  name = "${local.namespace}-iamrole-alertmanager-eks"
+
+  # EKS Pod Identity 가 이 역할을 맡아 Pod 에 임시 자격 증명을 넘겨 줄 수 있게 허용
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "pods.eks.amazonaws.com" }
+      Action    = ["sts:AssumeRole", "sts:TagSession"]
+    }]
+  })
+
+  tags = {
+    Name = "${local.namespace}-iamrole-alertmanager-eks"
+  }
+}
+
+# Alertmanager 가 쓰는 권한: 우리 알림 통로(SNS) 하나에만 보낼 수 있다
+resource "aws_iam_role_policy" "alertmanager_sns" {
+  name = "sns-publish"
+  role = aws_iam_role.alertmanager.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid      = "PublishAlarm"
+      Effect   = "Allow"
+      Action   = "sns:Publish"
+      Resource = aws_sns_topic.alarm.arn
+    }]
+  })
+}
