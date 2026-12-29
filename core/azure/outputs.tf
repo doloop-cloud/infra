@@ -30,3 +30,9 @@ output "db_app_account_dev" {
 output "monitoring_grafana" {
   value = module.monitoring.grafana_identity
 }
+
+
+# k8s 저장소 values-azure.yaml 에 넣을 값 (Grafana 가 CloudWatch 를 읽을 때 쓰는 IAM 역할)
+output "monitoring_grafana_aws_role_arn" {
+  value = module.monitoring.grafana_aws_role_arn
+}
