@@ -138,4 +138,9 @@ locals {
     k8s_namespace   = "monitoring"
     service_account = "yace"
   }
+
+  alertmanager = {
+    k8s_namespace   = "monitoring"
+    service_account = "monitoring-kube-prometheus-alertmanager" # kube-prometheus-stack 이 만드는 이름
+  }
 }
