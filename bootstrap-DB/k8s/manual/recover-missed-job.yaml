@@ -1,0 +1,112 @@
+# 놓친 데이터 꺼내기 Job — failover 뒤 Azure 가 복구되면, binlog 보관 기간(3일) 안에. ArgoCD 에 넣지 않는다
+#
+# 띄우기 (권한 있는 사람이 자기 PC 에서):
+#   kubectl apply -f bootstrap-DB/k8s/manual/recover-missed-job.yaml
+#   kubectl -n db-ops logs -f job/recover-missed
+# 결과는 RDS dr_ops.missed_extract 에 들어간다 (로그에는 표별 개수 · 꺼내 보는 명령만).
+# 다시 꺼내려면: kubectl -n db-ops delete job recover-missed 후 다시 apply (매번 새 run_id 로 쌓인다)
+#
+# mysqlbinlog 는 공식 mysql 이미지(8.0 · 8.4)에 없다 (서버 최소 패키지라서. 2026-12-18 확인).
+# 이미지를 따로 만들지 않고, Job 이 시작할 때 initContainer 가 MySQL 공식 저장소에서 받아 온다:
+#   이미지와 같은 버전의 클라이언트 패키지(약 3.5MB) 받기 → MySQL 서명 확인 → mysqlbinlog 만 꺼내 /tools 에 둔다
+# ⚠ 노드에서 인터넷(https://repo.mysql.com)에 나갈 수 있어야 한다 (NAT).
+#   막혀 있으면 initContainer 가 실패하고 본 작업은 시작하지 않는다 (데이터는 건드리지 않음).
+#   급한 작업이 아니라서(Azure 복구 뒤 3일 안) 이 의존을 받아들였다. 급한 failover Job 은 외부 의존이 없다.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: recover-missed
+  namespace: db-ops
+  labels:
+    app.kubernetes.io/name: recover-missed
+    app.kubernetes.io/part-of: dr-db
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 7200   # 2시간
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: recover-missed
+        app.kubernetes.io/part-of: dr-db
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: get-mysqlbinlog
+          image: mysql:8.4              # 본 컨테이너와 같은 이미지 → 같은 MySQL 버전 · 라이브러리
+          command:
+            - bash
+            - -euo
+            - pipefail
+            - -c
+            - |
+              # 이미지에 깔린 MySQL 과 같은 버전의 클라이언트 패키지
+              V="$(rpm -q --qf '%{VERSION}-%{RELEASE}' mysql-community-server-minimal)"
+              PKG="mysql-community-client-$V.x86_64.rpm"
+              cd /tmp
+              curl -fsSL --retry 3 -o "$PKG" "https://repo.mysql.com/yum/mysql-8.4-community/el/9/x86_64/$PKG"
+              # MySQL 서명 확인 (이미지에 들어 있는 MySQL 공개 키로). root 가 아니라 /tmp 에 따로 키 DB 를 만든다
+              rpm --dbpath /tmp/rpmdb --initdb
+              rpm --dbpath /tmp/rpmdb --import /etc/pki/rpm-gpg/RPM-GPG-KEY-mysql
+              rpm --dbpath /tmp/rpmdb -K "$PKG" | grep -q 'digests signatures OK' || { echo "서명 확인 실패: $PKG"; exit 1; }
+              # mysqlbinlog 만 꺼낸다
+              rpm2archive - < "$PKG" | tar -xzf - -C /tmp ./usr/bin/mysqlbinlog
+              install -m 0755 /tmp/usr/bin/mysqlbinlog /tools/mysqlbinlog
+              /tools/mysqlbinlog --version
+          env:
+            - name: HOME
+              value: /tmp
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tools, mountPath: /tools }
+            - { name: init-tmp, mountPath: /tmp }
+      containers:
+        - name: recover
+          image: mysql:8.4
+          command: ["bash", "/scripts/recover-missed.sh"]
+          envFrom:
+            - configMapRef:
+                name: db-replication-config
+          env:
+            - name: HOME
+              value: /tmp
+            - name: PATH                   # initContainer 가 받아 둔 mysqlbinlog 를 먼저 찾게
+              value: /tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+            - name: RDS_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: db-replication-secret, key: RDS_ADMIN_PASSWORD }
+            - name: REPL_PASSWORD          # Azure 는 복제 계정으로 binlog 만 읽는다 (관리자 비밀번호 불필요)
+              valueFrom:
+                secretKeyRef: { name: db-replication-secret, key: REPL_PASSWORD }
+          resources:
+            requests: { cpu: 250m, memory: 256Mi, ephemeral-storage: 1Gi }
+            limits: { memory: 1Gi, ephemeral-storage: 10Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: scripts, mountPath: /scripts, readOnly: true }
+            - { name: work, mountPath: /tmp }   # 꺼낸 파일이 RDS 에 넣기 전까지 잠깐 있다
+            - { name: tools, mountPath: /tools, readOnly: true }
+      volumes:
+        - name: scripts
+          configMap: { name: db-scripts }
+        - name: work
+          emptyDir: { sizeLimit: 10Gi }
+        - name: tools                       # initContainer → 본 컨테이너로 mysqlbinlog 전달
+          emptyDir: { sizeLimit: 100Mi }
+        - name: init-tmp                    # 패키지 받는 곳 (initContainer 전용)
+          emptyDir: { sizeLimit: 200Mi }

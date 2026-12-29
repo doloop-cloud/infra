@@ -1,0 +1,72 @@
+# 첫 복제 연결 Job — ArgoCD 가 RDS 생성 뒤 한 번 자동으로 띄운다 (bootstrap-DB/kustomization.yaml)
+#
+# 다시 돌아도 안전하다: 스크립트가 아래 경우엔 앱 계정 비밀번호만 맞추고 성공으로 끝난다
+#   - 이미 복제 원본이 등록됨  - RDS dr_ops 에 장애 기록이 있음
+# RDS 에 앱 테이블이 이미 있거나 k8s/config.env 에 시작 위치가 없으면(CHANGE_ME) 실패로 멈춘다.
+#
+# 실패했으면(시작 위치 · VPN · Secret 이 아직 없었다 등) 원인을 고친 뒤:
+#   kubectl -n db-ops delete job connect-replication   → ArgoCD 가 다시 만든다
+# 로그: kubectl -n db-ops logs job/connect-replication
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: connect-replication
+  namespace: db-ops
+  labels:
+    app.kubernetes.io/name: connect-replication
+    app.kubernetes.io/part-of: dr-db
+  annotations:
+    # Job 은 만든 뒤 고칠 수 없다. 이 파일을 고치면 ArgoCD 가 지우고 새로 만든다 (스크립트 검사가 재실행을 막는다)
+    argocd.argoproj.io/sync-options: Force=true,Replace=true
+spec:
+  backoffLimit: 0                # 자동 재시도 없음. 로그를 보고 사람이 판단한다
+  activeDeadlineSeconds: 600     # 덤프가 없어 1~2분이면 끝난다
+  # ttlSecondsAfterFinished 를 두지 않는다: 끝난 Job 이 지워지면 ArgoCD 가 다시 만든다
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: connect-replication
+        app.kubernetes.io/part-of: dr-db
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false   # 쿠버네티스 API 를 쓰지 않는다
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999                      # 이미지의 mysql 사용자
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: connect
+          image: mysql:8.4                  # mysql 클라이언트만 쓴다
+          command: ["bash", "/scripts/connect-replication.sh"]
+          envFrom:
+            - configMapRef:
+                name: db-replication-config
+          env:
+            - name: HOME
+              value: /tmp
+            - name: REPL_PASSWORD            # RDS 가 Azure 에 로그인할 때 쓴다 (Azure 관리자 비밀번호는 AWS 에 두지 않는다)
+              valueFrom:
+                secretKeyRef: { name: db-replication-secret, key: REPL_PASSWORD }
+            - name: RDS_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: db-replication-secret, key: RDS_ADMIN_PASSWORD }
+            - name: APP_PASSWORD             # RDS 의 petclinic 계정용 (Secrets Manager doloop-dr-mysql-main-app)
+              valueFrom:
+                secretKeyRef: { name: db-replication-secret, key: APP_PASSWORD }
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: scripts, mountPath: /scripts, readOnly: true }
+            - { name: work, mountPath: /tmp }   # 비밀번호 임시 파일. 스크립트 끝에 지워진다
+      volumes:
+        - name: scripts
+          configMap: { name: db-scripts }
+        - name: work
+          emptyDir: { sizeLimit: 50Mi }
