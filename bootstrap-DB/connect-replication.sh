@@ -11,6 +11,7 @@
 #
 # 아래 경우에는 앱 계정만 맞추고 복제는 건드리지 않는다 (자동으로 다시 떠도 안전하게).
 #   - RDS 에 이미 복제 원본이 등록되어 있다              → 정상 종료
+#     (단, 복제가 돌지 않고 테이블도 하나 없으면 연결에 실패한 등록이다 → 지우고 새로 등록한다)
 #   - RDS 에 장애 기록(dr_ops.failover_record)이 있다   → 장애 전환 이후. 사람이 판단. 정상 종료
 #   - RDS 의 앱 DB 에 이미 테이블이 있다                 → 빈 DB 가 아님. 실패로 멈춘다
 #   - 시작 위치를 아직 안 적었다 (CHANGE_ME)             → 실패로 멈춘다
@@ -45,8 +46,12 @@ setup_app_account
 #
 log "1. 재실행 방지 검사 · RDS 설정 확인"
 
-# ① 이미 연결됨
-if [[ -n "$(replica_field Source_Host)" ]]; then
+tables="$(rds_sql "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '$DB_NAME'")"
+
+# ① 이미 연결됨. 복제가 돌고 있거나 받은 테이블이 있으면 건드리지 않는다
+old_source="$(replica_field Source_Host)"
+if [[ -n "$old_source" ]] && { (( tables > 0 )) ||
+  [[ "$(replica_field Replica_IO_Running)" == "Yes" && "$(replica_field Replica_SQL_Running)" == "Yes" ]]; }; then
   show_replica_summary
   done_nothing "RDS 에 이미 복제 원본이 등록되어 있다. 정상인지는 위 상태(Running 두 개가 Yes)로 확인한다."
 fi
@@ -60,7 +65,6 @@ fi
 # ③ 빈 DB 여야 한다. 테이블이 있으면 복제로 들어올 CREATE TABLE 과 부딪힌다
 [[ "$(rds_sql "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = '$DB_NAME'")" == "1" ]] ||
   die "RDS 에 $DB_NAME DB 가 없다. 빈 DB 를 먼저 만든다."
-tables="$(rds_sql "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '$DB_NAME'")"
 (( tables == 0 )) ||
   die "RDS 의 $DB_NAME 에 이미 테이블이 ${tables}개 있다. 비우고 다시 연결할지 사람이 판단한다."
 
@@ -81,6 +85,11 @@ echo "  시작 위치: $START_BINLOG_FILE / $START_BINLOG_POS"
 # 2. 원본 등록 · 복제 시작
 #
 log "2. 원본 등록 · 복제 시작"
+# 여기까지 왔는데 등록이 있으면 연결에 실패해 아무것도 받지 못한 등록이다 (주소가 틀렸다 등)
+if [[ -n "$old_source" ]]; then
+  warn "연결에 실패한 옛 등록($old_source)을 지우고 새로 등록한다: $(replica_field Last_IO_Error) $(replica_field Last_SQL_Error)"
+  rds_sql "CALL mysql.rds_reset_external_source;"
+fi
 start_replication "$START_BINLOG_FILE" "$START_BINLOG_POS"
 
 echo "  지금 RDS $DB_NAME 의 테이블 수: $(rds_sql "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '$DB_NAME'")"
