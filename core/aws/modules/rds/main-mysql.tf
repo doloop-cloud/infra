@@ -53,6 +53,31 @@ resource "aws_db_parameter_group" "this" {
   }
 }
 
+# 새로 만들 RDS 용 파라미터 그룹. 다음 배포에서 RDS 를 새로 만들며 연결한다
+resource "aws_db_parameter_group" "replica" {
+  name   = "${local.namespace}-mysql-${local.replica_parameter_group.name}"
+  family = local.mysql.parameter_group_family
+
+  dynamic "parameter" {
+    for_each = local.replica_parameter_group.dynamic
+
+    content {
+      name  = parameter.key
+      value = parameter.value
+    }
+  }
+
+  dynamic "parameter" {
+    for_each = local.replica_parameter_group.static
+
+    content {
+      name         = parameter.key
+      value        = parameter.value
+      apply_method = "pending-reboot"
+    }
+  }
+}
+
 #
 # Network
 #
