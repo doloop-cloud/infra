@@ -24,3 +24,9 @@ output "db_app_account" {
 output "db_app_account_dev" {
   value = module.db_app_account_dev.secret
 }
+
+
+# k8s 저장소 values-azure.yaml 에 넣을 값 (Grafana 워크로드 ID)
+output "monitoring_grafana" {
+  value = module.monitoring.grafana_identity
+}
