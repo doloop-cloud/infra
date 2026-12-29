@@ -70,7 +70,7 @@ check_rds_settings
 # ⑤ 시작 위치
 need_env AZURE_HOST START_BINLOG_FILE START_BINLOG_POS
 [[ "$START_BINLOG_FILE" != "CHANGE_ME" && "$START_BINLOG_POS" != "CHANGE_ME" ]] ||
-  die "시작 위치가 아직 없다. azure-reset Job 로그의 두 줄을 k8s/config.env 에 적은 뒤 이 Job 을 지워 다시 돌린다."
+  die "시작 위치가 아직 없다. azure-reset Job 로그의 두 줄을 k8s/config.env 에 적어 main 에 올리면 ArgoCD 가 이 Job 을 다시 띄운다."
 [[ "$AZURE_HOST" =~ ^[A-Za-z0-9.-]+$ ]] || die "AZURE_HOST 가 이상하다: '$AZURE_HOST'"
 [[ "$START_BINLOG_FILE" =~ ^[A-Za-z0-9._-]+$ ]] || die "START_BINLOG_FILE 이 이상하다: '$START_BINLOG_FILE'"
 [[ "$START_BINLOG_POS" =~ ^[0-9]+$ ]] || die "START_BINLOG_POS 가 숫자가 아니다: '$START_BINLOG_POS'"

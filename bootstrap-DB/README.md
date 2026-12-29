@@ -99,7 +99,7 @@ Pod 는 끝나면 사라지므로 기록은 RDS 안에 남긴다 (S3 를 쓰지 
 | `k8s/config.env` 의 `START_BINLOG_FILE` · `START_BINLOG_POS` | 이 폴더 | azure-reset Job 로그에 나온다. `CHANGE_ME` 그대로면 첫 복제 Job 이 Failed |
 | 네임스페이스 `db-ops` | k8s 저장소 | |
 | Secret `db-replication-secret` (`REPL_PASSWORD` · `RDS_ADMIN_PASSWORD` · `APP_PASSWORD`) | k8s 저장소 `addon/db-account/aws` | 비밀번호를 Secret 으로 받으므로 Job 에 AWS 권한(IAM)은 필요 없다 |
-| ArgoCD Application → 이 폴더(`bootstrap-DB`) | k8s 저장소 | |
+| ArgoCD Application → 이 폴더(`bootstrap-DB`) | k8s 저장소 `argocd/aws/db-replication.yaml` | 이 폴더의 파일이 바뀌면 첫 복제 Job 이 다시 뜬다. 이미 연결됐으면 앱 계정 비밀번호만 맞추고 끝난다 |
 | Azure ↔ AWS VPN · RDS → Azure MySQL 3306 | 네트워크 | 첫 복제에 필요 |
 | EKS → Azure MySQL 3306 | 네트워크 | **재구축 · recover-missed 만 필요**. 지금은 막혀 있다 (첫 복제 · failover 는 필요 없다) |
 | 노드 → 인터넷(`repo.mysql.com`) | NAT | recover-missed 의 initContainer 만 필요 |
@@ -135,11 +135,7 @@ kubectl -n prod-petclinic scale deploy/was --replicas=2
 
 **EKS 에서 (Bastion). binlog 보관 기간 3일 안에**
 
-5. 두 줄을 `k8s/config.env` 에 적어 Git 에 올린다. ArgoCD 가 ConfigMap 을 갱신한 뒤, 실패해 있던 Job 을 지우면 다시 만들어진다.
-
-```bash
-kubectl -n db-ops delete job connect-replication
-```
+5. 두 줄을 `k8s/config.env` 에 적어 main 에 올린다. ArgoCD 가 실패해 있던 Job 을 새로 띄워 연결한다 (몇 분 걸린다). 로그로 확인한다.
 
 ```bash
 kubectl -n db-ops logs -f job/connect-replication
