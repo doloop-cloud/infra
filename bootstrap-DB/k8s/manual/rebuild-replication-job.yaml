@@ -1,0 +1,69 @@
+# 재구축 Job — Azure 에 실제 데이터가 있을 때 RDS 를 전체 복사로 다시 만든다. 사람이 띄운다. ArgoCD 에 넣지 않는다
+#
+# 언제: AWS(RDS)를 새로 만들었을 때, 복제가 3일(binlog 보관 기간) 넘게 끊겼을 때
+# 먼저: EKS 서브넷 → Azure MySQL 3306 열기 (끝나면 닫는다)
+#
+# 띄우기:
+#   kubectl apply -f bootstrap-DB/k8s/manual/rebuild-replication-job.yaml
+#   kubectl -n db-ops logs -f job/rebuild-replication
+# 다시 띄우려면: kubectl -n db-ops delete job rebuild-replication 후 다시 apply
+# RDS 에 테이블이나 장애 기록이 있으면 덮어쓰지 않고 멈춘다. Azure 데이터는 읽기만 한다.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: rebuild-replication
+  namespace: db-ops
+  labels:
+    app.kubernetes.io/name: rebuild-replication
+    app.kubernetes.io/part-of: dr-db
+spec:
+  backoffLimit: 0                # 자동 재시도 없음. 로그를 보고 사람이 판단한다
+  activeDeadlineSeconds: 3600    # 1시간. DB 가 커지면 늘린다
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: rebuild-replication
+        app.kubernetes.io/part-of: dr-db
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false   # 쿠버네티스 API 를 쓰지 않는다
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999                      # 이미지의 mysql 사용자
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: rebuild
+          image: mysql:8.4                  # mysql · mysqldump 만 쓴다
+          command: ["bash", "/scripts/rebuild-replication.sh"]
+          envFrom:
+            - configMapRef:
+                name: db-replication-config
+          env:
+            - name: HOME
+              value: /tmp
+            - name: REPL_PASSWORD            # 덤프할 때와 RDS 가 Azure 에 로그인할 때 쓴다 (Azure 관리자 비밀번호는 AWS 에 두지 않는다)
+              valueFrom:
+                secretKeyRef: { name: db-replication-secret, key: REPL_PASSWORD }
+            - name: RDS_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: db-replication-secret, key: RDS_ADMIN_PASSWORD }
+            - name: APP_PASSWORD             # RDS 의 petclinic 계정용 (Secrets Manager doloop-dr-mysql-main-app)
+              valueFrom:
+                secretKeyRef: { name: db-replication-secret, key: APP_PASSWORD }
+          resources:
+            requests: { cpu: 250m, memory: 256Mi, ephemeral-storage: 1Gi }
+            limits: { memory: 1Gi, ephemeral-storage: 5Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: scripts, mountPath: /scripts, readOnly: true }
+            - { name: work, mountPath: /tmp }   # 덤프와 비밀번호 임시 파일. 스크립트 끝에 지워진다
+      volumes:
+        - name: scripts
+          configMap: { name: db-scripts }
+        - name: work
+          emptyDir: { sizeLimit: 5Gi }       # 덤프 크기보다 크게 (DB 가 커지면 늘린다)

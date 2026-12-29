@@ -1,0 +1,98 @@
+# Azure 운영 DB 비우기 + 복제 시작 위치 확인 Job
+#
+# ⚠⚠ 운영 DB(schedule)의 데이터를 모두 지운다. 첫 복제를 연결하기 전에 딱 한 번만 쓴다. ArgoCD 에 절대 넣지 않는다
+# ⚠ EKS 가 아니라 AKS 에서 실행한다 (Azure 관리자 비밀번호 Secret db-account 가 AKS 에만 있다)
+#
+# 순서:
+#   1. was 를 멈춘다       kubectl -n prod-petclinic scale deploy/was --replicas=0
+#   2. 아래 CONFIRM_ERASE 를 schedule 로 바꿔 이 파일을 apply 한다
+#   3. 로그의 START_BINLOG_FILE · START_BINLOG_POS 두 줄을 복사한다
+#   4. was 를 다시 켠다    kubectl -n prod-petclinic scale deploy/was --replicas=2   → Flyway 가 테이블을 만든다
+#   5. 3일 안에 두 줄을 k8s/config.env 에 적고 connect-replication Job 을 돌린다
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: azure-reset
+  namespace: db-ops
+  labels:
+    app.kubernetes.io/name: azure-reset
+    app.kubernetes.io/part-of: dr-db
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: azure-reset
+        app.kubernetes.io/part-of: dr-db
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: reset
+          image: mysql:8.4
+          env:
+            - name: CONFIRM_ERASE
+              value: "no" # 정말 지울 때만 schedule 로 바꾼다
+            - name: DB_HOST
+              value: doloop-dr-mysql-main.mysql.database.azure.com
+            - name: DB_NAME
+              value: schedule
+            - name: ADMIN_USER
+              value: dbadmin
+            - name: HOME
+              value: /tmp
+          envFrom:
+            - secretRef:
+                name: db-account # ADMIN_PASSWORD · APP_USER · REPL_USER · REPL_PASSWORD
+          command: ["bash", "-c"]
+          args:
+            - |
+              set -euo pipefail
+              die() { echo "[중단] $*" >&2; exit 1; }
+              admin() { MYSQL_PWD="$ADMIN_PASSWORD" mysql -h "$DB_HOST" -u "$ADMIN_USER" --ssl-mode=REQUIRED --connect-timeout=10 -N -B -e "$1"; }
+              repl()  { MYSQL_PWD="$REPL_PASSWORD"  mysql -h "$DB_HOST" -u "$REPL_USER"  --ssl-mode=REQUIRED --connect-timeout=10 -N -B -e "$1"; }
+
+              echo "==> 1. 설정 · 복제 계정 확인 (아직 아무것도 지우지 않는다)"
+              set_now="$(admin "SELECT CONCAT_WS(' ', @@log_bin, @@binlog_format, @@binlog_row_image, @@gtid_mode, @@lower_case_table_names)")"
+              [[ "$set_now" == "1 ROW FULL ON 1" ]] || die "Azure 설정이 다르다: $set_now (기대: 1 ROW FULL ON 1)"
+              grants="$(repl "SHOW GRANTS")"
+              [[ "$grants" == *"REPLICATION SLAVE"* && "$grants" == *"REPLICATION CLIENT"* ]] || die "$REPL_USER 에 복제 권한이 없다"
+              echo "  설정 정상 · $REPL_USER 로그인과 복제 권한 정상"
+
+              echo "==> 2. 지워도 되는 상태인지 확인"
+              n="$(admin "SELECT COUNT(*) FROM information_schema.processlist WHERE COMMAND LIKE 'Binlog Dump%' AND USER = '$REPL_USER'")"
+              [[ "$n" == "0" ]] || die "RDS 가 이미 복제를 받고 있다. 지우면 RDS 의 데이터까지 지워진다"
+              n="$(admin "SELECT COUNT(*) FROM information_schema.processlist WHERE USER = '$APP_USER'")"
+              [[ "$n" == "0" ]] || die "was 가 아직 접속해 있다 (${n}개). was 를 먼저 멈춘다"
+              echo "  지울 테이블 수: $(admin "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '$DB_NAME'")"
+              [[ "$CONFIRM_ERASE" == "$DB_NAME" ]] || die "CONFIRM_ERASE 가 $DB_NAME 이 아니다. 확인만 하고 지우지 않았다"
+
+              echo "==> 3. $DB_NAME 비우기 (계정 권한과 schedule_dev 는 그대로 남는다)"
+              admin "DROP DATABASE IF EXISTS \`$DB_NAME\`;
+                     CREATE DATABASE \`$DB_NAME\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"
+
+              echo "==> 4. 복제 시작 위치 (아래 두 줄을 bootstrap-DB/k8s/config.env 에 적는다)"
+              read -r file pos _ < <(admin "SHOW BINARY LOG STATUS")
+              [[ -n "$file" && "$pos" =~ ^[0-9]+$ ]] || die "binlog 위치를 읽지 못했다. was 를 켜지 말고 확인한다"
+              echo "START_BINLOG_FILE=$file"
+              echo "START_BINLOG_POS=$pos"
+              echo "==> 완료: 이제 was 를 다시 켠다"
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: work, mountPath: /tmp }
+      volumes:
+        - name: work
+          emptyDir: { sizeLimit: 50Mi }
