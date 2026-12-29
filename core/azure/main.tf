@@ -99,3 +99,17 @@ module "external_secrets" {
   # platform 모듈 출력 (AKS 가 파드 토큰을 발급하는 주소)
   oidc_issuer_url = module.platform.aks.oidc_issuer_url
 }
+
+
+# AKS 안의 Grafana 가 Azure Monitor 에서 MySQL 메트릭을 읽을 신원 (워크로드 ID)
+module "monitoring" {
+  source    = "./modules/monitoring"
+  namespace = local.namespace
+
+  resource_group_name = azurerm_resource_group.core.name
+  location            = local.azure_location
+  tags                = local.tags
+
+  oidc_issuer_url = module.platform.aks.oidc_issuer_url
+  mysql_id        = module.mysql.mysql.id
+}
