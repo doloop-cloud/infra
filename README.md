@@ -11,12 +11,14 @@ infra/
 │   ├── CODEOWNERS                 PR 리뷰 요청 대상(goungbast251 · MuAn0114, 승인은 필수 아님)
 │   ├── filters.yml                스택별 변경 감지 규칙
 │   ├── scripts/azure-power.sh     Azure 끄기 · 켜기 (infra.azure-power.yml 이 실행)
+│   ├── scripts/aws-power.sh       AWS 끄기 · 켜기 (infra.aws-power.yml 이 실행)
 │   └── workflows/
 │       ├── infra.check.yml        feat/* · dev push: quality gate 만
 │       ├── infra.plan.yml         PR(→dev, →main): quality gate → 바뀐 스택 plan + PR 코멘트 → plan-gate
 │       ├── _quality-gate.yml      fmt · validate · tflint · trivy (재사용 워크플로, 자격 증명 없음)
 │       ├── infra.deploy.yml       main 병합: 바뀐 스택을 순서대로 apply
 │       ├── infra.azure-power.yml  수동: 작업 시간 외에 Azure MySQL · 노드 끄기/켜기
+│       ├── infra.aws-power.yml    수동: 작업 시간 외에 AWS RDS · EKS 노드 끄기/켜기
 │       └── _terraform.yml         스택 하나 plan/apply (재사용 워크플로)
 ├── bootstrap/                     ⓪ 팀장 로컬 전용, .gitignore: state 버킷 · OIDC provider · CI 가 쓸 OIDC 역할 · 관리 ID(apply)
 ├── global/                        ① OIDC: plan 용 · 이미지 push 용 역할/관리 ID
@@ -55,6 +57,7 @@ feat/<작업>  ──push──▶  dev  ──PR──▶  main
 | main push(병합) | infra deploy | environment `apply` (main 만) | 바뀐 스택을 의존 순서대로 plan → apply (core/vpn 제외) |
 | 수동 | infra deploy | environment `apply` | 고른 스택 하나 또는 전체 apply (all 에서 core/vpn 제외) |
 | 수동 | infra azure power | environment `apply` | Azure MySQL · AKS 노드 끄기/켜기 (`status` · `stop` · `start`) |
+| 수동 | infra aws power | environment `apply` | AWS RDS · EKS 노드 끄기/켜기 (`status` · `stop` · `start`) |
 
 apply 순서와 변경 감지(`.github/filters.yml`):
 
@@ -102,6 +105,29 @@ GitHub Actions → infra azure power → Run workflow 에서 `main` 브랜치와
 - 꺼져 있어도 AKS 제어 평면, MySQL 스토리지, 디스크, 공인 IP 요금은 나온다.
 - MySQL 은 멈춘 지 30일이 지나면 Azure 가 자동으로 켠다.
 - RDS 복제를 연결한 뒤에는 끈 동안 복제 중단 알람이 울린다.
+
+### AWS 끄기 · 켜기 (비용 절감)
+
+작업하지 않는 시간에는 AWS RDS 와 EKS 노드(관리용 파드)를 끈다. 예약 실행은 없고 직접 실행한다.
+
+GitHub Actions → infra aws power → Run workflow 에서 `main` 브랜치와 할 일을 고른다.
+
+| 할 일 | 동작 |
+|---|---|
+| `status` | 지금 상태만 본다 |
+| `diagnose` | 노드가 왜 줄지 않는지 본다 (NodePool 설정, 이벤트, 노드에 남은 파드) |
+| `stop` | Argo CD → 앱 → RDS 순서로 끈다. 파드가 없어진 노드는 EKS Auto Mode 가 지운다 |
+| `start` | RDS 를 깨워 두고 앱 → Argo CD 순서로 켠 뒤, RDS 가 켜질 때까지 기다린다. 파드 수는 끄기 전 숫자로 되돌린다 |
+
+- 끌 때도 켤 때도 infra azure power 를 먼저 실행한다. Azure MySQL 은 binlog 를 3일만 보관해서,
+  AWS 를 먼저 끄고 Azure 에 계속 쓰면 3일 안에 켜지 않을 때 복제가 끊긴다.
+- 중간에 실패하면 같은 할 일을 다시 실행한다. 이어서 진행한다.
+- `kube-*` 네임스페이스(노드 풀 등)와 `system` 노드 풀은 끄지 않는다.
+- 꺼져 있는 동안에는 `core/aws` · `bootstrap-argocd/aws` 를 배포하지 않는다. 먼저 `start` 한다.
+  (멈춘 RDS 는 설정을 바꿀 수 없고, Argo CD 를 다시 설치하면 꺼 둔 앱이 되살아난다)
+- 꺼져 있어도 EKS 제어 평면, NAT, VPN, 공인 IP, ALB, RDS 스토리지, 디스크 요금은 나온다.
+- RDS 는 멈춘 지 7일이 지나면 AWS 가 자동으로 켠다.
+- 끄고 켤 때 RDS 이벤트 알림 메일(중지 · 시작)이 온다. RDS 가 멈춰 있는 동안 CloudWatch 지표 알람은 울리지 않는다.
 
 ## 3. state
 
