@@ -1,9 +1,10 @@
 # bootstrap-DB/kustomization.yaml — ArgoCD 가 배포하는 것 (첫 복제 자동 실행)
 #
 # ArgoCD Application 은 이 폴더(bootstrap-DB)를 가리킨다. 여기 적힌 것만 배포된다.
-#   - ConfigMap db-scripts           : 스크립트 5개 (Job 이 /scripts 로 읽음)
+#   - ConfigMap db-scripts           : 스크립트 6개 (Job 이 /scripts 로 읽음)
 #   - ConfigMap db-replication-config : 접속 주소 등 비밀이 아닌 값 (k8s/config.env)
 #   - Job connect-replication         : 첫 복제. 빈 RDS · 장애 기록 없음일 때만 실제로 동작
+#   - CronJob watch-source-ip         : 5분마다 확인. Azure MySQL 의 IP 가 바뀌어 복제가 끊겼을 때만 다시 연결
 #
 # ⚠ k8s/manual/ (azure-reset · rebuild-replication · failover · recover-missed) 은 절대 여기에 넣지 않는다.
 #   넣으면 ArgoCD 가 운영 DB 를 비우거나, 장애가 아닌데 전환을 실행한다. 사람이 kubectl apply 로만 띄운다.
@@ -16,6 +17,7 @@ namespace: db-ops
 
 resources:
   - k8s/connect-replication-job.yaml
+  - k8s/watch-source-ip-cronjob.yaml
 
 generatorOptions:
   # 이름 뒤에 해시를 붙이지 않는다. 사람이 띄우는 Job(k8s/manual)도 같은 이름으로 찾아야 하기 때문
@@ -31,6 +33,7 @@ configMapGenerator:
       - rebuild-replication.sh
       - failover.sh
       - recover-missed.sh
+      - watch-source-ip.sh
   - name: db-replication-config
     envs:
       - k8s/config.env

@@ -92,3 +92,21 @@ module "dns" {
     ttl     = data.azurerm_private_dns_a_record.mysql.ttl
   }
 }
+
+#
+# 복제 원본 IP 조회 권한
+#
+
+# EKS 의 CronJob 이 Azure MySQL 의 현재 사설 IP 를 Azure DNS 에서 직접 읽게 한다
+# IP 가 바뀌면 CronJob(bootstrap-DB/watch-source-ip.sh)이 RDS 복제를 새 IP 로 다시 연결한다
+module "repl_ip_reader" {
+  source = "./modules/repl-ip-reader"
+
+  namespace           = local.namespace
+  resource_group_name = data.azurerm_resource_group.core.name
+  location            = local.azure_location
+  tags                = local.tags
+
+  eks_oidc_issuer_url = data.aws_eks_cluster.main.identity[0].oidc[0].issuer
+  mysql_dns_zone_id   = data.azurerm_private_dns_zone.mysql.id
+}

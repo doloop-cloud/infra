@@ -44,6 +44,12 @@ data "azurerm_private_dns_a_record" "mysql" {
   }
 }
 
+# CronJob 에 이 Zone 하나만 읽을 권한을 주기 위해 조회한다
+data "azurerm_private_dns_zone" "mysql" {
+  name                = local.mysql_dns.zone_name
+  resource_group_name = data.azurerm_resource_group.core.name
+}
+
 #
 # AWS
 #
@@ -77,4 +83,9 @@ data "aws_route_table" "private" {
     name   = "tag:Name"
     values = ["${local.namespace}-rtb-private"]
   }
+}
+
+# 파드 토큰을 발급하는 주소(OIDC)를 읽기 위해 조회한다
+data "aws_eks_cluster" "main" {
+  name = "${local.namespace}-eks-main"
 }
