@@ -58,3 +58,12 @@ output "mysql_private_dns" {
   description = "AWS VPC 에서 사용하는 Azure MySQL 사설 DNS 구성 정보"
   value       = module.dns.mysql_dns
 }
+
+#
+# 복제 원본 IP 조회 권한
+#
+
+output "replication_ip_reader" {
+  description = "bootstrap-DB/k8s/config.env 의 AZURE_CLIENT_ID 에 넣을 값"
+  value       = module.repl_ip_reader.identity
+}

@@ -1,0 +1,90 @@
+# Azure MySQL 의 IP 가 바뀌어 복제가 끊겼으면 새 IP 로 다시 연결한다 (watch-source-ip.sh)
+#
+# 복제가 정상이면 RDS 상태만 보고 몇 초 만에 끝난다. 장애 전환 뒤에는 스스로 아무것도 하지 않는다.
+# 잠시 끄기: kubectl -n db-ops patch cronjob watch-source-ip -p '{"spec":{"suspend":true}}'
+#            (ArgoCD 가 곧 되돌린다. 계속 끄려면 아래 suspend 를 true 로 바꿔 main 에 올린다)
+# 로그: kubectl -n db-ops logs -l app.kubernetes.io/name=watch-source-ip --tail=50
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: watch-source-ip            # Azure 가 이 이름의 토큰만 믿는다 (core/vpn/modules/repl-ip-reader)
+  namespace: db-ops
+  labels:
+    app.kubernetes.io/name: watch-source-ip
+    app.kubernetes.io/part-of: dr-db
+automountServiceAccountToken: false
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: watch-source-ip
+  namespace: db-ops
+  labels:
+    app.kubernetes.io/name: watch-source-ip
+    app.kubernetes.io/part-of: dr-db
+spec:
+  schedule: "*/5 * * * *"
+  suspend: false                   # AWS 를 끌 때 aws-power.sh 가 true 로 바꾼다 (밤새 노드를 깨우지 않게)
+  concurrencyPolicy: Forbid        # 앞의 실행이 안 끝났으면 건너뛴다
+  startingDeadlineSeconds: 120
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0              # 5분 뒤 다음 실행이 다시 한다
+      activeDeadlineSeconds: 240
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: watch-source-ip
+            app.kubernetes.io/part-of: dr-db
+        spec:
+          restartPolicy: Never
+          serviceAccountName: watch-source-ip
+          automountServiceAccountToken: false   # 쿠버네티스 API 는 쓰지 않는다. Azure 용 토큰만 아래에서 따로 받는다
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999                      # 이미지의 mysql 사용자
+            runAsGroup: 999
+            fsGroup: 999                        # Azure 용 토큰 파일을 읽을 수 있게
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: watch
+              image: mysql:8.4                  # mysql 클라이언트와 curl 만 쓴다
+              command: ["bash", "/scripts/watch-source-ip.sh"]
+              envFrom:
+                - configMapRef:
+                    name: db-replication-config
+              env:
+                - name: HOME
+                  value: /tmp
+                - name: REPL_PASSWORD
+                  valueFrom:
+                    secretKeyRef: { name: db-replication-secret, key: REPL_PASSWORD }
+                - name: RDS_ADMIN_PASSWORD
+                  valueFrom:
+                    secretKeyRef: { name: db-replication-secret, key: RDS_ADMIN_PASSWORD }
+              resources:
+                requests: { cpu: 50m, memory: 64Mi }
+                limits: { memory: 128Mi }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: ["ALL"] }
+              volumeMounts:
+                - { name: scripts, mountPath: /scripts, readOnly: true }
+                - { name: azure-token, mountPath: /var/run/secrets/azure, readOnly: true }
+                - { name: work, mountPath: /tmp }
+          volumes:
+            - name: scripts
+              configMap: { name: db-scripts }
+            - name: azure-token
+              projected:
+                sources:
+                  - serviceAccountToken:
+                      path: token
+                      audience: api://AzureADTokenExchange
+                      expirationSeconds: 3600
+            - name: work
+              emptyDir: { sizeLimit: 50Mi }
