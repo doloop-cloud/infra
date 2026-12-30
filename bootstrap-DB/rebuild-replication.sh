@@ -53,6 +53,8 @@ if [[ -n "$old_source" ]]; then
   warn "멈춰 있는 옛 복제 등록이 있다: $(replica_field Last_IO_Error) $(replica_field Last_SQL_Error)"
 fi
 check_rds_settings
+# IP 변경 CronJob 이 중단되며 남긴 옛 위치가 있으면 닫는다. 두면 덤프를 넣는 도중에 CronJob 이 그 위치로 연결한다
+close_source_change
 
 #
 # 2. Azure 확인

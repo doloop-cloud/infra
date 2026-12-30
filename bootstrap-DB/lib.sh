@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# bootstrap-DB/lib.sh — 네 스크립트가 같이 쓰는 함수 (직접 실행하지 않는다)
+# bootstrap-DB/lib.sh — bootstrap-DB 의 스크립트들이 같이 쓰는 함수 (직접 실행하지 않는다)
 #
 # 접속 정보는 환경변수로 받는다. 비밀번호가 없으면 물어본다.
 #
@@ -22,6 +22,7 @@
 # 장애 기록과 놓친 데이터는 RDS 의 DR_SCHEMA 에 남긴다 (Pod 는 끝나면 사라지므로 파일로 두지 않는다).
 #   failover_record : failover.sh 가 쓰고, connect-replication.sh 는 이게 있으면 자동 연결을 하지 않는다
 #   missed_extract  : recover-missed.sh 가 꺼낸 변경 (실제 고객 데이터. 확인 후 지운다)
+#   source_change   : watch-source-ip.sh 가 원본 IP 를 바꾸기 전에 저장한 위치
 # 앱 DB 와 다른 스키마이고 Azure 에는 없다. failback 때 RDS → Azure 로 복제하면 이 스키마는 제외한다.
 #
 # Job(Kubernetes) 에서는 입력할 사람이 없으므로 비밀번호를 모두 환경변수(Secret)로 넣는다.
@@ -162,6 +163,15 @@ ensure_dr_schema() {
       content     LONGBLOB     NOT NULL,
       created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (run_id, file_name, seq)
+    );
+    CREATE TABLE IF NOT EXISTS \`$DR_SCHEMA\`.source_change (
+      id          INT AUTO_INCREMENT PRIMARY KEY,
+      changed_at  DATETIME     NOT NULL,          -- UTC
+      old_host    VARCHAR(255) NOT NULL,
+      new_host    VARCHAR(255) NOT NULL,
+      binlog_file VARCHAR(255) NOT NULL,          -- RDS 가 적용을 마친 Azure binlog 파일
+      binlog_pos  BIGINT       NOT NULL,          -- 그 파일 안의 위치
+      closed_at   DATETIME     NULL               -- 다시 연결이 끝난 시각. NULL 이면 중간에 멈춘 것
     );"
 }
 
@@ -177,6 +187,26 @@ failover_record_count() {
   else
     rds_sql "SELECT COUNT(*) FROM \`$DR_SCHEMA\`.failover_record"
   fi
+}
+
+source_change_exists() {
+  local n
+  n="$(rds_sql "SELECT COUNT(*) FROM information_schema.tables
+                WHERE table_schema = '$DR_SCHEMA' AND table_name = 'source_change'")" ||
+    die "RDS 에서 원본 변경 기록을 읽지 못했다."
+  [[ "$n" == "1" ]]
+}
+
+# 끝나지 않은 원본 변경 기록: "id 파일 위치". 없으면 빈 값
+pending_source_change() {
+  source_change_exists || return 0
+  rds_sql "SELECT CONCAT_WS(' ', id, binlog_file, binlog_pos) FROM \`$DR_SCHEMA\`.source_change
+           WHERE closed_at IS NULL ORDER BY id DESC LIMIT 1"
+}
+
+close_source_change() {
+  source_change_exists || return 0
+  rds_sql "UPDATE \`$DR_SCHEMA\`.source_change SET closed_at = UTC_TIMESTAMP() WHERE closed_at IS NULL;"
 }
 
 show_replica_summary() {
@@ -216,7 +246,7 @@ check_rds_settings() {
 
 # 원본을 등록하고 복제를 시작한 뒤 상태를 확인한다: start_replication 파일 위치
 start_replication() {
-  local file="$1" pos="$2" start filter
+  local file="$1" pos="$2" filter
   (( ${#REPL_PASSWORD} <= 32 )) || die "복제 계정 비밀번호는 32자 이하여야 한다 (RDS 제한)."
 
   # Failback 때 RDS 가 원본이 되므로 binlog 를 Azure 와 같은 3일 동안 보관한다
@@ -240,7 +270,12 @@ start_replication() {
   # 바로 연결되지 않으면 이 명령이 오류를 낸다. 여기서 끝내지 않고 아래에서 진짜 이유(Last_IO_Error)를 보여 준다
   rds_sql "CALL mysql.rds_start_replication;" || warn "복제 시작 명령이 오류를 냈다. 상태를 확인한다."
 
-  start=$SECONDS
+  wait_replication
+}
+
+# 복제가 정상으로 뜰 때까지 기다리고 상태를 보여 준다. 정상이 아니면 중단
+wait_replication() {
+  local start=$SECONDS
   until [[ "$(replica_field Replica_IO_Running)" == "Yes" && "$(replica_field Replica_SQL_Running)" == "Yes" ]]; do
     (( SECONDS - start < WAIT_START )) || break
     sleep 5
@@ -248,5 +283,5 @@ start_replication() {
   sleep 5 # 연결된 뒤 첫 변경을 적용하다가 멈추는지까지 본다
   show_replica_summary
   [[ "$(replica_field Replica_IO_Running)" == "Yes" && "$(replica_field Replica_SQL_Running)" == "Yes" ]] ||
-    die "복제가 정상이 아니다. 위 Last_IO_Error(접속 문제) · Last_SQL_Error(적용 문제)를 확인한다. 원인을 고친 뒤 다시 실행한다 (RDS 에 테이블이 있으면 CALL mysql.rds_reset_external_source; 부터)."
+    die "복제가 정상이 아니다. 위 Last_IO_Error(접속 문제) · Last_SQL_Error(적용 문제)를 확인한다. 원인을 고친 뒤 CALL mysql.rds_start_replication; 으로 다시 시작한다. ⚠ 등록을 지우면(rds_reset_external_source) 어디까지 받았는지도 사라진다."
 }

@@ -23,6 +23,7 @@ set -euo pipefail
 
 ARGOCD_NS=argocd
 ANNOTATION=doloop.io/replicas-before-stop
+SUSPEND_ANNOTATION=doloop.io/suspended-by-stop
 POLL_SECONDS="${POLL_SECONDS:-15}"
 # 끄고 켤 워크로드 종류 (EKS 에는 Argo Rollouts 가 없다)
 KINDS=deployments.apps,statefulsets.apps
@@ -120,6 +121,28 @@ scale_to_zero() {
     kubectl patch "$kind" "$name" -n "$1" --type merge -p \
       "{\"metadata\":{\"annotations\":{\"$ANNOTATION\":\"$replicas\"}},\"spec\":{\"replicas\":0}}" > /dev/null
   done <<< "$3"
+}
+
+# 네임스페이스($1)의 CronJob 을 멈추거나($2=true) 다시 켠다($2=false)
+# 멈추지 않으면 꺼져 있는 동안에도 정해진 시각마다 파드가 생겨 Auto Mode 가 노드를 다시 띄운다
+# 원래 멈춰 있던 것은 표시가 없어서 start 때 켜지지 않는다
+set_cronjobs_suspended() {
+  local names name mark
+  if [ "$2" = true ]; then
+    names=$(kubectl get cronjobs.batch -n "$1" -o json |
+      jq -r '.items[] | select(.spec.suspend != true) | .metadata.name')
+    mark='"true"'
+  else
+    names=$(kubectl get cronjobs.batch -n "$1" -o json |
+      jq -r --arg a "$SUSPEND_ANNOTATION" '.items[] | select(.metadata.annotations[$a] != null) | .metadata.name')
+    mark=null
+  fi
+  while read -r name; do
+    [ -n "$name" ] || continue
+    echo "$1 CronJob/$name: suspend=$2"
+    kubectl patch cronjobs.batch "$name" -n "$1" --type merge -p \
+      "{\"metadata\":{\"annotations\":{\"$SUSPEND_ANNOTATION\":$mark}},\"spec\":{\"suspend\":$2}}" > /dev/null
+  done <<< "$names"
 }
 
 # operator 는 Deployment 로 뜨므로, 네임스페이스($1)의 Deployment 파드가 모두 사라질 때까지 기다린다
@@ -224,7 +247,10 @@ stop() {
   # Argo CD 가 살아 있으면 줄인 파드를 바로 되살리므로 가장 먼저 멈춘다
   scale_down "$ARGOCD_NS"
   wait_no_pods "$ARGOCD_NS"
-  for ns in $namespaces; do scale_down "$ns"; done
+  for ns in $namespaces; do
+    set_cronjobs_suspended "$ns" true
+    scale_down "$ns"
+  done
 
   rds_to stopped stop-db-instance
 
@@ -252,8 +278,8 @@ start() {
   for ns in $namespaces "$ARGOCD_NS"; do wait_ready "$ns"; done
 
   rds_wait available
-  # TODO: 복제 연결(bootstrap-DB)이 만들어지면 여기서 복제 상태를 확인한다
-  #       (재시작 뒤 복제가 자동으로 이어지는지 시험으로 확인한 뒤 정한다)
+  # RDS 가 켜진 뒤에 CronJob 을 켠다. bootstrap-DB 의 watch-source-ip 가 복제가 끊겨 있으면 다시 연결한다
+  for ns in $namespaces; do set_cronjobs_suspended "$ns" false; done
 }
 
 case "${1:-}" in

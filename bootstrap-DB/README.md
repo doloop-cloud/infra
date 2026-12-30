@@ -12,7 +12,7 @@ DB 안에서 SQL 을 실행해야 하는 단계라 Terraform 리소스로 만들
 
 ```txt
 bootstrap-DB/
-├── kustomization.yaml               ArgoCD 가 배포하는 것 (스크립트 ConfigMap + 첫 복제 Job)
+├── kustomization.yaml               ArgoCD 가 배포하는 것 (스크립트 ConfigMap + 첫 복제 Job + IP 확인 CronJob)
 ├── lib.sh                           공통 함수 (직접 실행하지 않음)
 ├── connect-replication.sh           첫 복제 연결 (첫 배포. 전체 복사 없음)
 ├── rebuild-replication.sh           재구축 (Azure 에 데이터가 있을 때 전체 복사 → 복제)
@@ -144,6 +144,25 @@ kubectl -n db-ops logs -f job/connect-replication
 
 `Replica_IO_Running` · `Replica_SQL_Running` 이 `Yes` 이고 `Seconds_Behind_Source` 가 0 이면 끝이다.
 성공한 Job 은 앱 비밀번호를 교체할 때 말고는 지우지 않는다.
+
+### 원본 IP 가 바뀌었을 때 (자동)
+
+RDS 는 Azure MySQL 의 이름을 찾지 못해 원본을 IP 로 등록한다. CronJob `watch-source-ip` 가 5분마다 확인한다.
+
+| 상태 | 하는 일 |
+|---|---|
+| 복제 정상 · 장애 전환 뒤 · 사람이 멈춤 | 아무것도 안 함 |
+| 끊김, IP 그대로 | RDS 가 재연결을 포기했으면 다시 시작 |
+| 끊김, IP 바뀜 | 적용한 위치를 `dr_ops.source_change` 에 저장 → 옛 등록 삭제 → 새 IP 로 그 위치부터 연결 |
+
+- 새 IP 는 Azure DNS 를 직접 읽는다. 권한은 `core/vpn/modules/repl-ip-reader` 가 만들고, 배포 출력 `replication_ip_reader.client_id` 를 `k8s/config.env` 의 `AZURE_CLIENT_ID` 에 적어야 동작한다.
+- 다시 연결된 뒤 `k8s/config.env` 의 `AZURE_HOST` 도 새 IP 로 고친다 (재구축 때 쓴다).
+- 끊긴 지 3일이 넘어 binlog 가 지워졌으면 실패로 끝난다. 아래 재구축을 한다.
+- EKS 클러스터를 새로 만들면 토큰 발급 주소가 바뀌므로 `core/vpn` 을 다시 배포한다.
+
+```bash
+kubectl -n db-ops logs -l app.kubernetes.io/name=watch-source-ip --tail=50
+```
 
 ### 재구축 (사람, Azure 에 실제 데이터가 있을 때)
 
